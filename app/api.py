@@ -1,7 +1,7 @@
 from __future__ import annotations
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Literal
 from app.client.mcp_stdio_client import call_tool_sync
 import json, os
@@ -13,6 +13,14 @@ class RepoReq(BaseModel):
     # arrancar un subproceso MCP para una peticion que va a fallar igualmente.
     owner: str=Field(default='modelcontextprotocol', pattern=r'^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$')
     repo: str=Field(default='python-sdk', pattern=r'^[A-Za-z0-9._-]{1,100}$')
+
+    @field_validator('repo')
+    @classmethod
+    def _no_dot_segment(cls, v: str) -> str:
+        # '.' y '..' encajan en el patron pero _check los rechaza (reescriben la ruta).
+        if v in {'.', '..'}:
+            raise ValueError('repo no puede ser "." ni ".."')
+        return v
 
 class SearchReq(BaseModel):
     query: str=Field(default='model context protocol', min_length=1, max_length=256)

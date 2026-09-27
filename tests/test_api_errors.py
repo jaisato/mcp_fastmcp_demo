@@ -24,6 +24,8 @@ def test_entrada_invalida_no_arranca_subproceso(monkeypatch):
         raise AssertionError('no deberia invocarse')
     monkeypatch.setattr(api, 'call_tool_sync', boom)
     assert client.post('/github/repo-summary', json={'owner': '..', 'repo': 'user'}).status_code == 422
+    for repo in ('.', '..', 'a/b', ''):
+        assert client.post('/github/repo-summary', json={'owner': 'octocat', 'repo': repo}).status_code == 422
     assert client.post('/github/search', json={'query': 'x', 'limit': 10_000}).status_code == 422
     assert client.post('/documents/convert', json={'text': 'x', 'output_format': 'exe'}).status_code == 422
 
