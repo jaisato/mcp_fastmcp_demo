@@ -1,5 +1,5 @@
 from __future__ import annotations
-import asyncio, os
+import asyncio, os, sys
 from typing import Any
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -14,7 +14,7 @@ async def call_tool(server_name: str, tool_name: str, args: dict[str, Any]) -> A
     env = os.environ.copy()
     existing = env.get('PYTHONPATH')
     env['PYTHONPATH'] = WORKSPACE if not existing else WORKSPACE + os.pathsep + existing
-    params = StdioServerParameters(command='python', args=[server_script(server_name)], env=env)
+    params = StdioServerParameters(command=sys.executable, args=[server_script(server_name)], env=env)
     async with stdio_client(params) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()

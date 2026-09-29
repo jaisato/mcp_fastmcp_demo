@@ -71,7 +71,8 @@ curl -X POST http://localhost:8080/documents/convert \
 La respuesta incluye `filename`, `path`, `bytes` y `mime`. Descarga el fichero:
 
 ```bash
-curl -L -o converted_document.pdf http://localhost:8080/download/converted_document.pdf
+# usa el valor de "filename" de la respuesta anterior
+curl -L -o converted_document.pdf http://localhost:8080/download/converted_document_<uuid>.pdf
 ```
 
 Formatos soportados en `output_format`: `markdown`, `html`, `docx`, `pdf`.
