@@ -18,7 +18,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:${PATH}" \
     PYTHONPATH=/workspace
 # pandoc -> DOCX; pango/harfbuzz -> WeasyPrint (PDF); curl -> HEALTHCHECK
+# upgrade: la imagen oficial se reconstruye con retraso respecto a las actualizaciones de seguridad
+# de Debian, y el job de Trivy falla ante cualquier CVE alta o crítica que ya tenga parche.
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
         ca-certificates curl pandoc \
         libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core \
