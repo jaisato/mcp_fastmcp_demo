@@ -57,7 +57,7 @@ jobs:
 
       - name: Pip audit
         run: |
-          uv export --frozen --no-dev --no-hashes --format requirements-txt > /tmp/req.txt
+          uv export --frozen --no-dev --no-emit-project --format requirements-txt > /tmp/req.txt
           uvx pip-audit -r /tmp/req.txt --strict --disable-pip
 
   trivy-published:

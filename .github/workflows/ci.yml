@@ -230,6 +230,10 @@ jobs:
   security:
     name: Seguridad
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # gitleaks-action lista los commits de la PR; en un repositorio privado necesita este permiso.
+      pull-requests: read
     steps:
       - name: Obtener código completo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -248,5 +252,5 @@ jobs:
 
       - name: Pip audit
         run: |
-          uv export --frozen --no-dev --no-hashes --format requirements-txt > /tmp/req.txt
+          uv export --frozen --no-dev --no-emit-project --format requirements-txt > /tmp/req.txt
           uvx pip-audit -r /tmp/req.txt --strict --disable-pip
