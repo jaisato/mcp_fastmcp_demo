@@ -24,9 +24,10 @@ venv/
 !*.env.example
 
 # Data, outputs and heavy artifacts (./data is a bind mount in docker-compose)
-data/
-outputs/
-storage/
+# Anchored to the repo root: an unanchored `storage/` also ignored the app/storage/ package.
+/data/
+/outputs/
+/storage/
 wandb/
 *.safetensors
 *.bin
