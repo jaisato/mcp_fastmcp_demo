@@ -1,62 +1,94 @@
+"""Compatibilidad con la demo original: funciones sueltas sobre ``GitHubClient``.
+
+La validación vive en ``app.github.validation``; se re-exporta aquí porque
+los tests de seguridad originales la importan desde este módulo.
+"""
+
 from __future__ import annotations
-import os, re, httpx
 
-GITHUB_API='https://api.github.com'
+import os
+from typing import Any
 
-# Un nombre de usuario/organizacion de GitHub son 1-39 caracteres alfanumericos
-# o guiones; un repositorio admite ademas punto y guion bajo, hasta 100.
-_OWNER_RE = re.compile(r'^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$')
-_REPO_RE = re.compile(r'^[A-Za-z0-9._-]{1,100}$')
+from app.github.client import GitHubClient
+from app.github.validation import InvalidRepositoryRef, check_repo
 
+_check = check_repo
 
-class InvalidRepositoryRef(ValueError):
-    """El owner o el repo no son un identificador valido de GitHub."""
+__all__ = ["InvalidRepositoryRef", "_check", "repo_latest_commits", "repo_summary", "search_repositories"]
 
 
-def _check(owner: str, repo: str) -> tuple[str, str]:
-    """Valida owner/repo ANTES de interpolarlos en la ruta de la API.
+def _client() -> GitHubClient:
+    return GitHubClient(
+        base_url=os.getenv("GITHUB_API_URL", "https://api.github.com"),
+        token=os.getenv("GITHUB_TOKEN") or None,
+    )
 
-    Estas funciones construian la URL con un f-string, de modo que cualquier
-    barra o signo de interrogacion en los argumentos reescribia la ruta. Como
-    las peticiones llevan `Authorization: Bearer $GITHUB_TOKEN`, un owner '..'
-    con repo 'user' apuntaba a https://api.github.com/user -el perfil privado
-    del dueno del token- y '../../user/repos' listaba sus repositorios
-    privados. Son argumentos de una herramienta MCP, asi que los elige quien
-    redacte el prompt: el servidor prestaba sus credenciales a una ruta que no
-    habia elegido.
 
-    Validar es suficiente y es mejor que escapar: los caracteres legales de
-    GitHub no incluyen ninguno con significado en una URL.
-    """
-    if not _OWNER_RE.match(owner or ''):
-        raise InvalidRepositoryRef(f'owner no valido: {owner!r}')
-    if not _REPO_RE.match(repo or '') or repo in {'.', '..'}:
-        raise InvalidRepositoryRef(f'repo no valido: {repo!r}')
-    return owner, repo
+def summarize_repo(d: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "full_name": d.get("full_name"),
+        "description": d.get("description"),
+        "stars": d.get("stargazers_count"),
+        "forks": d.get("forks_count"),
+        "open_issues": d.get("open_issues_count"),
+        "language": d.get("language"),
+        "license": (d.get("license") or {}).get("spdx_id"),
+        "updated_at": d.get("updated_at"),
+        "html_url": d.get("html_url"),
+    }
 
-def _headers():
-    h={'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'mcp-demo'}
-    token=os.getenv('GITHUB_TOKEN')
-    if token: h['Authorization']=f'Bearer {token}'
-    return h
 
-async def repo_summary(owner: str, repo: str) -> dict:
+def summarize_commit(x: dict[str, Any]) -> dict[str, Any]:
+    commit = x.get("commit") or {}
+    author = commit.get("author") or {}
+    return {
+        "sha": (x.get("sha") or "")[:12],
+        "message": (commit.get("message") or "").split("\n")[0],
+        "author": author.get("name"),
+        "date": author.get("date"),
+        "url": x.get("html_url"),
+    }
+
+
+def summarize_search_item(x: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "full_name": x.get("full_name"),
+        "description": x.get("description"),
+        "stars": x.get("stargazers_count"),
+        "language": x.get("language"),
+        "url": x.get("html_url"),
+    }
+
+
+async def repo_summary(owner: str, repo: str, *, client: GitHubClient | None = None) -> dict[str, Any]:
     owner, repo = _check(owner, repo)
-    async with httpx.AsyncClient(timeout=20, headers=_headers()) as client:
-        r=await client.get(f'{GITHUB_API}/repos/{owner}/{repo}')
-        r.raise_for_status()
-        d=r.json()
-        return {'full_name':d.get('full_name'), 'description':d.get('description'), 'stars':d.get('stargazers_count'), 'forks':d.get('forks_count'), 'open_issues':d.get('open_issues_count'), 'language':d.get('language'), 'license':(d.get('license') or {}).get('spdx_id'), 'updated_at':d.get('updated_at'), 'html_url':d.get('html_url')}
+    gh = client or _client()
+    try:
+        return summarize_repo(await gh.get_repo(owner, repo))
+    finally:
+        if client is None:
+            await gh.aclose()
 
-async def repo_latest_commits(owner: str, repo: str, limit: int = 5) -> list[dict]:
+
+async def repo_latest_commits(
+    owner: str, repo: str, limit: int = 5, *, client: GitHubClient | None = None
+) -> list[dict[str, Any]]:
     owner, repo = _check(owner, repo)
-    async with httpx.AsyncClient(timeout=20, headers=_headers()) as client:
-        r=await client.get(f'{GITHUB_API}/repos/{owner}/{repo}/commits', params={'per_page': min(max(limit,1),20)})
-        r.raise_for_status()
-        return [{'sha':x.get('sha','')[:12], 'message':x.get('commit',{}).get('message','').split('\n')[0], 'author':x.get('commit',{}).get('author',{}).get('name'), 'date':x.get('commit',{}).get('author',{}).get('date'), 'url':x.get('html_url')} for x in r.json()]
+    gh = client or _client()
+    try:
+        commits = await gh.list_commits(owner, repo, max_items=min(max(limit, 1), 20))
+        return [summarize_commit(c) for c in commits]
+    finally:
+        if client is None:
+            await gh.aclose()
 
-async def search_repositories(query: str, limit: int = 5) -> list[dict]:
-    async with httpx.AsyncClient(timeout=20, headers=_headers()) as client:
-        r=await client.get(f'{GITHUB_API}/search/repositories', params={'q': query, 'sort':'stars', 'order':'desc', 'per_page': min(max(limit,1),20)})
-        r.raise_for_status()
-        return [{'full_name':x.get('full_name'), 'description':x.get('description'), 'stars':x.get('stargazers_count'), 'language':x.get('language'), 'url':x.get('html_url')} for x in r.json().get('items', [])]
+
+async def search_repositories(
+    query: str, limit: int = 5, *, client: GitHubClient | None = None
+) -> list[dict[str, Any]]:
+    gh = client or _client()
+    try:
+        return [summarize_search_item(x) for x in await gh.search_repositories(query, limit=limit)]
+    finally:
+        if client is None:
+            await gh.aclose()

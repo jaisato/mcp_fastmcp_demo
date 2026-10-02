@@ -1,0 +1,14 @@
+{% if runs %}
+<figure>
+<table class="striped">
+  <thead><tr><th>Informe</th><th>Tipo</th><th>Estado</th><th>Creado</th></tr></thead>
+  <tbody>
+    {% for run in runs %}
+    {% include "partials/report_row.html.j2" %}
+    {% endfor %}
+  </tbody>
+</table>
+</figure>
+{% else %}
+<p class="muted">Todavía no hay informes.</p>
+{% endif %}

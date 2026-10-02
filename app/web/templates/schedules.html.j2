@@ -1,0 +1,79 @@
+{% extends "base.html.j2" %}
+{% block title %}Programaciones{% endblock %}
+{% block content %}
+<hgroup><h1>Programaciones</h1><p>Informes recurrentes con entrega por webhook, Slack, email o GitHub.</p></hgroup>
+{% if error %}<article class="flash error" role="alert">{{ error }}</article>{% endif %}
+<table class="striped">
+  <thead><tr><th>Nombre</th><th>Tipo</th><th>Cron</th><th>Próxima</th><th>Canales</th><th></th></tr></thead>
+  <tbody>
+  {% for s in schedules %}
+    <tr>
+      <td><strong>{{ s.name }}</strong>{% if not s.enabled %} <span class="badge failed">pausada</span>{% endif %}</td>
+      <td>{{ KIND_LABELS[s.kind] }}</td>
+      <td><code>{{ s.cron }}</code> <small class="muted">{{ s.timezone }}</small></td>
+      <td><small>{{ s.next_run_at or "—" }}</small></td>
+      <td><small>{% for c in s.channels %}{{ c.description }}{% if not loop.last %}<br>{% endif %}{% else %}—{% endfor %}</small></td>
+      <td class="actions">
+        {% if user.can("write") %}
+        <form method="post" action="/schedules/{{ s.id }}/run" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="small">Ejecutar</button></form>
+        <form method="post" action="/schedules/{{ s.id }}/toggle" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="outline small">{{ "Pausar" if s.enabled else "Activar" }}</button></form>
+        <form method="post" action="/schedules/{{ s.id }}/delete" class="inline" hx-boost="true" hx-confirm="¿Eliminar la programación?"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="secondary outline small">Eliminar</button></form>
+        {% endif %}
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="muted">No hay programaciones.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% if user.can("write") %}
+<article>
+  <header><strong>Nueva programación</strong></header>
+  <form method="post" action="/schedules">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <div class="grid">
+      <label>Nombre <input name="name" required value="{{ form.get('name', '') }}" placeholder="Informe semanal equipo"></label>
+      <label>Tipo
+        <select name="kind">
+          {% for key, label in KIND_LABELS.items() %}<option value="{{ key }}" {% if form.get("kind") == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <label>Repositorios <small class="muted">(uno por línea)</small>
+      <textarea name="repositories" rows="2" required placeholder="owner/repo">{{ form.get("repositories", "") }}</textarea>
+    </label>
+    <div class="grid">
+      <label>Cron (5 campos)
+        <input name="cron" value="{{ form.get('cron', '0 8 * * 1') }}" required
+               hx-get="/schedules/preview" hx-trigger="load, keyup changed delay:400ms" hx-target="#cron-preview" hx-include="[name=timezone]">
+      </label>
+      <label>Zona horaria
+        <input name="timezone" value="{{ form.get('timezone', 'Europe/Madrid') }}"
+               hx-get="/schedules/preview" hx-trigger="keyup changed delay:400ms" hx-target="#cron-preview" hx-include="[name=cron]">
+      </label>
+    </div>
+    <div id="cron-preview"></div>
+    <fieldset>
+      <legend>Formatos</legend>
+      {% for fmt in ALL_FORMATS %}<label><input type="checkbox" name="formats" value="{{ fmt }}" {% if fmt == "pdf" %}checked{% endif %}> {{ fmt | upper }}</label>{% endfor %}
+    </fieldset>
+    <details open>
+      <summary>Canales de entrega (opcionales)</summary>
+      <div class="grid">
+        <label>Webhook URL <input name="webhook_url" type="url" placeholder="https://example.com/hooks/repopulse"></label>
+        <label>Secreto HMAC <input name="webhook_secret" type="password" autocomplete="off"></label>
+      </div>
+      <label>Slack incoming webhook <input name="slack_webhook_url" type="url" placeholder="https://hooks.slack.com/services/..."></label>
+      <label>Emails (PDF adjunto) <input name="email_to" placeholder="equipo@example.com, cto@example.com"></label>
+      <div class="grid">
+        <label>GitHub: repo del issue <input name="gh_issue_repo" placeholder="owner/repo"></label>
+        <label>Nº de issue <input name="gh_issue_number" type="number" min="1"></label>
+      </div>
+      <small class="muted">Los secretos se guardan cifrados. Para subir PDFs a una GitHub Release usa la API (canal <code>github_release</code>).</small>
+    </details>
+    <button type="submit">Crear programación</button>
+  </form>
+</article>
+{% endif %}
+{% endblock %}

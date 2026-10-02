@@ -1,0 +1,5 @@
+{% if error %}
+<small class="error">{{ error }}</small>
+{% else %}
+<small class="muted">Próximas ({{ timezone }}): {% for r in runs %}{{ r | dt }}{% if not loop.last %} · {% endif %}{% endfor %}</small>
+{% endif %}

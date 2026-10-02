@@ -1,16 +1,15 @@
-# Secrets: never bake them into the image
+# Secretos: nunca dentro de la imagen
 .env
 .env.*
 *.env
 !.env.example
 
-# VCS / CI metadata
+# VCS / CI
 .git
-.gitignore
 .github
 .dockerignore
 
-# Python caches and local environments
+# Entornos y cachés
 .venv
 venv
 __pycache__
@@ -18,17 +17,16 @@ __pycache__
 .pytest_cache
 .ruff_cache
 .mypy_cache
+.coverage
+coverage.xml
+htmlcov
 
-# Data, outputs and heavy artifacts (./data is mounted at runtime)
+# Datos y artefactos (./data se monta en ejecución)
 data
 outputs
 storage
-wandb
-*.safetensors
-*.bin
-*.pt
 *.log
 
-# Not needed inside the image
-tests
-docker-compose*.yml
+# Despliegue y documentación no se necesitan en la imagen
+deploy
+docs

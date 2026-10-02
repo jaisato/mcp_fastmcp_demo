@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}RepoPulse{% endblock %} · RepoPulse</title>
+  <link rel="stylesheet" href="/static/pico.min.css">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/htmx.min.js" defer></script>
+</head>
+<body hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
+  <header class="container">
+    <nav>
+      <ul><li><a href="/" class="brand"><strong>RepoPulse</strong></a></li></ul>
+      {% if user %}
+      <ul>
+        <li><a href="/reports">Informes</a></li>
+        <li><a href="/schedules">Programaciones</a></li>
+        <li><a href="/repos">Repositorios</a></li>
+        <li><a href="/settings/api-keys">API keys</a></li>
+        <li><a href="/docs" target="_blank" rel="noopener">API</a></li>
+        <li>
+          <form method="post" action="/logout" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf }}">
+            <button type="submit" class="secondary outline small" title="{{ user.email }} ({{ user.role }})">Salir</button>
+          </form>
+        </li>
+      </ul>
+      {% endif %}
+    </nav>
+  </header>
+  <main class="container">
+    {% if flash %}
+    <article class="flash {{ flash.kind }}" role="status">{{ flash.message }}</article>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="container muted"><small>RepoPulse · informes de ingeniería desde GitHub · MCP en <code>/mcp</code></small></footer>
+</body>
+</html>

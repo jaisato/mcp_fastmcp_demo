@@ -44,3 +44,4 @@ qdrant_storage/
 .idea/
 .DS_Store
 Thumbs.db
+coverage.xml

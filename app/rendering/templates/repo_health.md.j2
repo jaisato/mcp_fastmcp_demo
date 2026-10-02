@@ -1,0 +1,44 @@
+# {{ report.title | md }}
+
+_[{{ report.repository | md }}]({{ report.url | url }}){% if report.description %} · {{ report.description | md }}{% endif %} · Generado: {{ report.generated_at | dt }}_
+
+## Resumen ejecutivo
+
+{{ report.summary }}
+
+{% if report.summary_source == "llm" %}
+_Resumen generado con IA a partir de los datos del informe; revisa las cifras antes de difundirlo._
+{% endif %}
+
+## Puntuación: {{ report.score }}/100 (nota {{ report.grade }})
+
+| Componente | Puntos | Detalle |
+|---|---:|---|
+{% for c in report.components %}
+| {{ c.label }} | {{ "%g" | format(c.score) }} / {{ "%g" | format(c.max_score) }} | {{ c.detail | md }} |
+{% endfor %}
+
+{% if report.recommendations %}
+## Recomendaciones
+
+{% for rec in report.recommendations %}
+- {{ rec }}
+{% endfor %}
+
+{% endif %}
+## Datos del repositorio
+
+| Dato | Valor |
+|---|---|
+| Estrellas | {{ report.facts.stars }} |
+| Forks | {{ report.facts.forks }} |
+| Issues + PRs abiertos | {{ report.facts.open_issues_and_prs }} |
+| Lenguaje | {{ report.facts.language | md }} |
+| Licencia | {{ report.facts.license | md }} |
+| Rama principal | {{ report.facts.default_branch | md }} |
+| Último push | {{ report.facts.pushed_at or "—" }} |
+| Última release | {{ report.facts.last_release_at or "—" }} |
+| Cadencia de releases (mediana) | {% if report.facts.release_cadence_days %}{{ report.facts.release_cadence_days }} días{% else %}—{% endif %} |
+| Commits (90 días) | {{ report.facts.commits_90d }} |
+| Bus factor | {{ report.facts.bus_factor }} |
+| Ficheros de comunidad | {{ (report.facts.community_files | join(", ")) or "—" }} |

@@ -1,0 +1,14 @@
+{% extends "base.html.j2" %}
+{% block title %}Entrar{% endblock %}
+{% block content %}
+<article class="narrow">
+  <header><h2>Entrar en RepoPulse</h2></header>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label>Email <input type="email" name="email" autocomplete="username" required autofocus></label>
+    <label>Contraseña <input type="password" name="password" autocomplete="current-password" required></label>
+    <button type="submit">Entrar</button>
+  </form>
+</article>
+{% endblock %}

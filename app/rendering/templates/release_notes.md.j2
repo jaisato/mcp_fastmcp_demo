@@ -1,0 +1,51 @@
+# {{ report.title | md }}
+
+_Repositorio: [{{ report.repository | md }}]({{ report.repository_url | url }}) · Generado: {{ report.generated_at | dt }}{% if report.compare_url %} · [Ver comparación en GitHub]({{ report.compare_url | url }}){% endif %}_
+
+## Resumen ejecutivo
+
+{{ report.summary }}
+
+{% if report.summary_source == "llm" %}
+_Resumen generado con IA a partir de los datos del informe; revisa las cifras antes de difundirlo._
+{% endif %}
+
+## Cifras
+
+| Métrica | Valor |
+|---|---|
+| Commits | {{ report.total_commits }} |
+| Personas | {{ report.contributors | length }} |
+| Ficheros modificados | {{ report.files_changed }} |
+| Líneas | +{{ report.additions }} / -{{ report.deletions }} |
+| Cambios incompatibles | {{ report.breaking_changes | length }} |
+
+{% if report.truncated %}
+> Aviso: el rango contiene más commits de los procesados; el informe está truncado.
+
+{% endif %}
+{% if report.breaking_changes %}
+## Cambios incompatibles
+
+{% for e in report.breaking_changes %}
+- **{% if e.scope %}{{ e.scope | md }}: {% endif %}{{ (e.breaking_note or e.title) | md }}** ([{{ e.short_sha }}]({{ e.url | url }}))
+{% endfor %}
+
+{% endif %}
+{% for section in report.sections %}
+## {{ section.title }}
+
+{% for e in section.entries %}
+- {% if e.scope %}**{{ e.scope | md }}:** {% endif %}{{ e.title | md }}{% if e.pr_number and report.repository_url %} ([#{{ e.pr_number }}]({{ (report.repository_url ~ "/pull/" ~ e.pr_number) | url }})){% endif %}{% if e.author %} — {{ e.author | md }}{% endif %} ([{{ e.short_sha }}]({{ e.url | url }}))
+{% endfor %}
+
+{% endfor %}
+{% if report.contributors %}
+## Contribuidores
+
+| Persona | Commits |
+|---|---:|
+{% for c in report.contributors %}
+| {{ c.name | md }} | {{ c.commits }} |
+{% endfor %}
+{% endif %}

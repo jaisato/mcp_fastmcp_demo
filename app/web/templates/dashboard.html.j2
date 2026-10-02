@@ -1,0 +1,36 @@
+{% extends "base.html.j2" %}
+{% block title %}Inicio{% endblock %}
+{% block content %}
+<hgroup>
+  <h1>Hola, {{ user.email }}</h1>
+  <p>Informes de ingeniería automáticos: release notes, actividad semanal y salud de repositorios.</p>
+</hgroup>
+<div class="grid">
+  <article class="stat"><small>Informes (7 días)</small><strong>{{ by_status.values() | sum }}</strong></article>
+  <article class="stat"><small>Correctos</small><strong>{{ by_status.get("succeeded", 0) }}</strong></article>
+  <article class="stat"><small>Fallidos</small><strong>{{ by_status.get("failed", 0) }}</strong></article>
+  <article class="stat"><small>Repositorios</small><strong>{{ repo_count }}</strong></article>
+</div>
+{% if user.can("write") %}
+<p><a role="button" href="/reports/new">Nuevo informe</a> <a role="button" class="secondary" href="/schedules">Programar informe</a></p>
+{% endif %}
+<div class="grid">
+  <section>
+    <h3>Últimos informes</h3>
+    {% include "partials/report_table.html.j2" %}
+    <p><a href="/reports">Ver todos ({{ total }})</a></p>
+  </section>
+  <section>
+    <h3>Próximas ejecuciones</h3>
+    {% if upcoming %}
+    <ul>
+      {% for s in upcoming %}
+      <li><strong>{{ s.name }}</strong> · {{ KIND_LABELS[s.kind] }}<br><small class="muted">{{ s.next_run_at | dt }} ({{ s.cron }} {{ s.timezone }})</small></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No hay programaciones activas.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

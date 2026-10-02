@@ -1,0 +1,42 @@
+{% extends "base.html.j2" %}
+{% block title %}Nuevo informe{% endblock %}
+{% block content %}
+<h1>Nuevo informe</h1>
+{% if error %}<article class="flash error" role="alert">{{ error }}</article>{% endif %}
+<form method="post" action="/reports/new">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <fieldset>
+    <legend>Tipo</legend>
+    {% for key, label in KIND_LABELS.items() %}
+    <label><input type="radio" name="kind" value="{{ key }}" {% if (form.get("kind") or "weekly_activity") == key %}checked{% endif %}> {{ label }}</label>
+    {% endfor %}
+  </fieldset>
+  <label>Repositorios <small class="muted">(owner/repo; uno por línea — release notes y salud usan el primero)</small>
+    <textarea name="repositories" rows="3" list="known-repos" required placeholder="modelcontextprotocol/python-sdk">{{ form.get("repositories", "") }}</textarea>
+  </label>
+  {% if repos %}
+  <p><small class="muted">Registrados: {% for r in repos %}<code>{{ r.full_name }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</small></p>
+  {% endif %}
+  <details>
+    <summary>Opciones de release notes</summary>
+    <div class="grid">
+      <label>Base (tag/rama/sha) <input name="base" value="{{ form.get('base', '') }}" placeholder="release anterior"></label>
+      <label>Head <input name="head" value="{{ form.get('head', '') }}" placeholder="rama principal"></label>
+    </div>
+  </details>
+  <details>
+    <summary>Ventana de la actividad semanal</summary>
+    <div class="grid">
+      <label>Desde <input type="date" name="since" value="{{ form.get('since', '') }}"></label>
+      <label>Hasta <input type="date" name="until" value="{{ form.get('until', '') }}"></label>
+    </div>
+  </details>
+  <fieldset>
+    <legend>Formatos</legend>
+    {% for fmt in ALL_FORMATS %}
+    <label><input type="checkbox" name="formats" value="{{ fmt }}" {% if fmt in ["pdf", "markdown"] %}checked{% endif %}> {{ fmt | upper }}</label>
+    {% endfor %}
+  </fieldset>
+  <button type="submit">Generar</button>
+</form>
+{% endblock %}

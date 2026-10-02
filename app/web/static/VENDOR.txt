@@ -1,0 +1,2 @@
+htmx.org 2.0.11 (BSD-2-Clause) https://htmx.org
+@picocss/pico 2.1.1 (MIT) https://picocss.com

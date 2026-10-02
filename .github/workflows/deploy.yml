@@ -1,0 +1,107 @@
+name: Deploy
+
+on:
+  workflow_run:
+    workflows:
+      - Release
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Entorno de destino
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+      image:
+        description: Imagen completa a desplegar
+        required: true
+        default: ghcr.io/jaisato/mcp_fastmcp_demo:main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Desplegar
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'staging' }}
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Resolver y validar imagen
+        id: image
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          IMAGE_INPUT: ${{ inputs.image }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            image="ghcr.io/${REPOSITORY}:sha-${HEAD_SHA:0:7}"
+          else
+            image="$IMAGE_INPUT"
+          fi
+          # Evita inyección de comandos: solo referencias de imagen de GHCR bien formadas.
+          if ! printf '%s' "$image" | grep -Eq '^ghcr\.io/[a-z0-9._/-]+(:[A-Za-z0-9._-]+|@sha256:[a-f0-9]{64})$'; then
+            echo "::error::Referencia de imagen no válida: $image"
+            exit 1
+          fi
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
+          echo "Imagen: ${image}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Cargar clave SSH
+        uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555 # v0.10.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+
+      - name: Configurar known_hosts
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Copiar artefactos de despliegue
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          scp deploy/compose.prod.yaml deploy/Caddyfile "$SSH_USER@$SSH_HOST:/opt/repopulse/"
+          scp deploy/scripts/deploy.sh "$SSH_USER@$SSH_HOST:/opt/repopulse/deploy.sh"
+          scp deploy/scripts/rollback.sh "$SSH_USER@$SSH_HOST:/opt/repopulse/rollback.sh"
+          scp -r deploy/backup "$SSH_USER@$SSH_HOST:/opt/repopulse/"
+          ssh "$SSH_USER@$SSH_HOST" "chmod +x /opt/repopulse/deploy.sh /opt/repopulse/rollback.sh /opt/repopulse/backup/*.sh"
+
+      - name: Ejecutar despliegue remoto
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          # La expansión de $IMAGE en el cliente es intencionada: la referencia ya se validó arriba.
+          # shellcheck disable=SC2029
+          ssh "$SSH_USER@$SSH_HOST" "cd /opt/repopulse && ./deploy.sh '$IMAGE'"
+
+      - name: Smoke check público
+        env:
+          DOMAIN: ${{ vars.DOMAIN }}
+        run: |
+          for intento in $(seq 1 12); do
+            if curl -fsS "https://${DOMAIN}/health"; then
+              exit 0
+            fi
+            echo "Intento ${intento}/12 sin éxito; reintentando..."
+            sleep 10
+          done
+          exit 1

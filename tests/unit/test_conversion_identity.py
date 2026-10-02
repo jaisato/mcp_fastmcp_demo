@@ -1,4 +1,5 @@
 """Each conversion must preserve previously generated documents."""
+
 from pathlib import Path
 
 import pytest
