@@ -42,6 +42,34 @@ async def test_legacy_mapea_errores_a_http(client, tokens, fake_github, body, st
     assert resp.json()["detail"]["is_error"] is True
 
 
+@pytest.mark.parametrize(("forced", "status"), [(500, 502), (429, 503)])
+async def test_legacy_fallo_de_github_no_responde_200(client, tokens, fake_github, forced, status):
+    fake_github.fail_with[f"/repos/{FULL}"] = forced
+    resp = await client.post(
+        "/github/repo-summary", json={"owner": "octo", "repo": "demo"}, headers=auth(tokens.viewer)
+    )
+    assert resp.status_code == status
+    detail = resp.json()["detail"]
+    assert detail["is_error"] is True
+    assert str(forced) in detail["content"][0]
+
+
+@pytest.mark.parametrize("repo", [".", "..", "a/b", ""])
+async def test_legacy_repo_invalido_no_llega_a_github(client, tokens, fake_github, repo):
+    resp = await client.post(
+        "/github/repo-summary", json={"owner": "octo", "repo": repo}, headers=auth(tokens.viewer)
+    )
+    assert resp.status_code == 422
+    assert fake_github.calls == []
+
+
+@pytest.mark.parametrize("body", [{"query": "x", "limit": 10_000}, {"query": ""}])
+async def test_legacy_busqueda_invalida_no_llega_a_github(client, tokens, fake_github, body):
+    resp = await client.post("/github/search", json=body, headers=auth(tokens.viewer))
+    assert resp.status_code == 422
+    assert fake_github.calls == []
+
+
 async def test_legacy_convertir_y_descargar(client, tokens, ctx):
     forbidden = await client.post("/documents/convert", json={}, headers=auth(tokens.viewer))
     assert forbidden.status_code == 403

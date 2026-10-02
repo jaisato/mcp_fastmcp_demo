@@ -33,7 +33,7 @@ class RepoReq(BaseModel):
 
 
 class SearchReq(BaseModel):
-    query: str = Field(default="model context protocol", max_length=256)
+    query: str = Field(default="model context protocol", min_length=1, max_length=256)
     limit: int = Field(default=5, ge=1, le=20)
 
 

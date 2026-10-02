@@ -2104,7 +2104,7 @@ requires-dist = [
     { name = "jinja2", specifier = ">=3.1" },
     { name = "markdown", specifier = ">=3.6" },
     { name = "markdownify", specifier = ">=0.13" },
-    { name = "mcp", specifier = ">=1.2" },
+    { name = "mcp", specifier = ">=1.2,<2" },
     { name = "nh3", specifier = ">=0.2.17" },
     { name = "openai", specifier = ">=1.40" },
     { name = "prometheus-fastapi-instrumentator", specifier = ">=7.0" },

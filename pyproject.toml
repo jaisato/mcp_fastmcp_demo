@@ -9,7 +9,9 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "fastmcp>=3.0,<4",
-    "mcp>=1.2",
+    # mcp 2.x cambia la API del cliente (CallToolResult.is_error en vez de isError), que
+    # app/client/mcp_stdio_client.py usa directamente; fastmcp 4 depende de mcp 2.
+    "mcp>=1.2,<2",
     "httpx>=0.27",
     "pydantic>=2.8",
     "pydantic-settings>=2.4",
