@@ -1,0 +1,5 @@
+# Falsos positivos de gitleaks, por huella (commit:fichero:regla:línea).
+#
+# Marcador de ejemplo de SECRET_KEY (texto legible, no una clave) en el primer commit de la
+# reescritura. El marcador ya se sustituyó por uno corto; esta línea solo cubre ese commit.
+2cff159ea56d0b274f0d57ca7206e17c7ec0522d:deploy/.env.prod.example:generic-api-key:10
