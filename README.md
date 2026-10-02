@@ -137,7 +137,7 @@ Detalle en [docs/testing.md](docs/testing.md). Antes de abrir un PR ejecuta `mak
 | Workflow | Qué hace |
 |----------|----------|
 | `ci.yml` | ruff, hadolint, actionlint, mypy, tests unitarios con cobertura (+ diff-cover ≥ 90 % en PRs), integración, e2e, build de imagen con Trivy, gitleaks y pip-audit |
-| `codeql.yml` | Análisis estático de seguridad |
+| `codeql.yml` | Análisis estático de seguridad (solo se ejecuta si el repositorio es público: code scanning no existe en privados de cuentas personales) |
 | `release.yml` | Imagen en GHCR (`sha-*`, `main`, semver) con SBOM y provenance, release-please y el PDF de release notes generado por el propio RepoPulse (*dogfooding*) |
 | `deploy.yml` | Despliegue por SSH a `staging` (automático) y `production` (con aprobación): migraciones, `--wait`, health check y rollback automático |
 | `nightly.yml` | Tests live contra GitHub, pip-audit y Trivy de la imagen publicada |

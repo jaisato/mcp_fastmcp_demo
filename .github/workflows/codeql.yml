@@ -15,6 +15,9 @@ permissions:
 jobs:
   analyze:
     name: Analizar Python
+    # Code scanning no existe en repositorios privados de una cuenta personal: el análisis termina y
+    # la subida de resultados falla. El job solo corre si el evento indica que el repositorio es público.
+    if: github.event.repository.visibility == 'public'
     runs-on: ubuntu-latest
     steps:
       - name: Obtener código
