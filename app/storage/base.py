@@ -98,7 +98,9 @@ class S3Storage:
             "region_name": region,
             "aws_access_key_id": access_key_id,
             "aws_secret_access_key": secret_access_key,
-            "config": Config(signature_version="s3v4", s3={"addressing_style": "path"}, retries={"max_attempts": 3}),
+            "config": Config(
+                signature_version="s3v4", s3={"addressing_style": "path"}, retries={"max_attempts": 3}
+            ),
         }
         self._client = boto3.client("s3", endpoint_url=endpoint_url, **common)
         # Las URLs firmadas incluyen el host en la firma: se generan con el endpoint público.
@@ -125,7 +127,11 @@ class S3Storage:
     async def put(self, key: str, data: bytes, content_type: str) -> None:
         await self._ensure_bucket()
         await asyncio.to_thread(
-            self._client.put_object, Bucket=self.bucket, Key=check_key(key), Body=data, ContentType=content_type
+            self._client.put_object,
+            Bucket=self.bucket,
+            Key=check_key(key),
+            Body=data,
+            ContentType=content_type,
         )
 
     async def get(self, key: str) -> bytes:
