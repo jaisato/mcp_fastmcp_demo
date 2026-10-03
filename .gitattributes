@@ -1,0 +1,11 @@
+# Finales de línea LF siempre (el repo se usa desde WSL2/Linux y contenedores).
+* text=auto eol=lf
+*.sh text eol=lf
+Makefile text eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary
+*.docx binary
+*.ico binary
+*.woff binary
+*.woff2 binary

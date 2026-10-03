@@ -1,0 +1,43 @@
+{% extends "base.html.j2" %}
+{% block title %}Repositorios{% endblock %}
+{% block content %}
+<hgroup><h1>Repositorios</h1><p>Registrar un repo permite programarlo y decidir si sus datos pueden enviarse al LLM.</p></hgroup>
+{% if user.can("write") %}
+<form method="post" action="/repos" class="grid">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <input name="full_name" placeholder="owner/repo" required aria-label="Repositorio">
+  <label><input type="checkbox" name="llm_allowed" checked> Permitir resumen con LLM</label>
+  <button type="submit">Añadir</button>
+</form>
+{% endif %}
+<table class="striped">
+  <thead><tr><th>Repositorio</th><th>Rama</th><th>LLM</th><th></th></tr></thead>
+  <tbody>
+  {% for r in repos %}
+    <tr>
+      <td><a href="https://github.com/{{ r.full_name }}" target="_blank" rel="noopener">{{ r.full_name }}</a></td>
+      <td>{{ r.default_branch or "—" }}</td>
+      <td>
+        {% if user.can("write") %}
+        <form method="post" action="/repos/{{ r.id }}/llm" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <input type="hidden" name="llm_allowed" value="{{ 'false' if r.llm_allowed else 'true' }}">
+          <button type="submit" class="outline small">{{ "Permitido" if r.llm_allowed else "Bloqueado" }}</button>
+        </form>
+        {% else %}{{ "Permitido" if r.llm_allowed else "Bloqueado" }}{% endif %}
+      </td>
+      <td>
+        {% if user.can("write") %}
+        <form method="post" action="/repos/{{ r.id }}/delete" class="inline" hx-boost="true" hx-confirm="¿Eliminar {{ r.full_name }}?">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <button type="submit" class="secondary outline small">Eliminar</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4" class="muted">No hay repositorios registrados.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

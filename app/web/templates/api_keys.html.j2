@@ -1,0 +1,51 @@
+{% extends "base.html.j2" %}
+{% block title %}API keys{% endblock %}
+{% block content %}
+<hgroup><h1>API keys</h1><p>Para la API REST (<code>Authorization: Bearer …</code>) y el endpoint MCP <code>/mcp</code> (scope <code>mcp</code>).</p></hgroup>
+{% if new_token %}
+<article class="flash ok" role="status">
+  <strong>Copia tu API key ahora; no se volverá a mostrar:</strong>
+  <pre><code>{{ new_token }}</code></pre>
+</article>
+{% endif %}
+{% if error %}<article class="flash error" role="alert">{{ error }}</article>{% endif %}
+<table class="striped">
+  <thead><tr><th>Nombre</th><th>Prefijo</th><th>Usuario</th><th>Scopes</th><th>Último uso</th><th>Estado</th><th></th></tr></thead>
+  <tbody>
+  {% for k in keys %}
+    <tr>
+      <td>{{ k.name }}</td>
+      <td><code>rp_{{ k.prefix }}_…</code></td>
+      <td>{{ k.user.email }}</td>
+      <td>{{ k.scopes | join(", ") }}</td>
+      <td><small>{{ k.last_used_at | dt if k.last_used_at else "—" }}</small></td>
+      <td>{% if k.revoked_at %}<span class="badge failed">revocada</span>{% else %}<span class="badge succeeded">activa</span>{% endif %}</td>
+      <td>
+        {% if not k.revoked_at %}
+        <form method="post" action="/settings/api-keys/{{ k.id }}/revoke" class="inline" hx-boost="true" hx-confirm="¿Revocar {{ k.name }}?">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <button class="secondary outline small">Revocar</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="muted">No hay API keys.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<article>
+  <header><strong>Nueva API key</strong></header>
+  <form method="post" action="/settings/api-keys">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label>Nombre <input name="name" required placeholder="VS Code MCP"></label>
+    <fieldset>
+      <legend>Scopes</legend>
+      {% for scope in allowed_scopes %}
+      <label><input type="checkbox" name="scopes" value="{{ scope }}" {% if scope in ["read", "mcp"] %}checked{% endif %}> <code>{{ scope }}</code> <small class="muted">{{ scopes[scope] }}</small></label>
+      {% endfor %}
+    </fieldset>
+    <button type="submit">Crear</button>
+  </form>
+</article>
+{% endblock %}

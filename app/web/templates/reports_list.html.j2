@@ -1,0 +1,22 @@
+{% extends "base.html.j2" %}
+{% block title %}Informes{% endblock %}
+{% block content %}
+<hgroup><h1>Informes</h1><p>{{ total }} en total</p></hgroup>
+<form method="get" class="filters grid">
+  <select name="kind" aria-label="Tipo">
+    <option value="">Todos los tipos</option>
+    {% for key, label in KIND_LABELS.items() %}<option value="{{ key }}" {% if kind == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <select name="status" aria-label="Estado">
+    <option value="">Todos los estados</option>
+    {% for s in ["queued", "running", "succeeded", "failed"] %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+  </select>
+  <button type="submit" class="secondary">Filtrar</button>
+  {% if user.can("write") %}<a role="button" href="/reports/new">Nuevo informe</a>{% endif %}
+</form>
+{% include "partials/report_table.html.j2" %}
+<nav class="pager">
+  {% if page > 1 %}<a href="?page={{ page - 1 }}{% if kind %}&kind={{ kind }}{% endif %}{% if status %}&status={{ status }}{% endif %}">← Anteriores</a>{% endif %}
+  {% if page * 20 < total %}<a href="?page={{ page + 1 }}{% if kind %}&kind={{ kind }}{% endif %}{% if status %}&status={{ status }}{% endif %}">Siguientes →</a>{% endif %}
+</nav>
+{% endblock %}

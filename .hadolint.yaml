@@ -1,0 +1,8 @@
+# Configuración de hadolint (CI: job lint).
+failure-threshold: warning
+ignored:
+  # Fijar versiones de paquetes apt en Debian rompe los builds en cada actualización de seguridad;
+  # la imagen base se fija por tag y Dependabot/Trivy vigilan las vulnerabilidades.
+  - DL3008
+  # El stage dev usa el usuario "app" creado con el UID/GID del host (bind mounts en WSL2).
+  - DL3066

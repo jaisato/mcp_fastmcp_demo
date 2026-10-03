@@ -1,0 +1,34 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	log {
+		output stdout
+		format json
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
+		-Server
+	}
+
+	request_body {
+		max_size 5MB
+	}
+
+	@blocked path /metrics /metrics/*
+	respond @blocked 404
+
+	reverse_proxy api:8080 {
+		lb_try_duration 30s
+		lb_try_interval 1s
+		health_uri /health
+		flush_interval -1
+	}
+}

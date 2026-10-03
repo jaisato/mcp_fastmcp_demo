@@ -1,0 +1,17 @@
+# serializer version: 1
+# name: test_contrato_de_tools_prompts_y_resources[tools]
+  list([
+    'docs_convert_document_tool',
+    'github_compare_refs',
+    'github_list_pull_requests',
+    'github_list_releases',
+    'github_repo_latest_commits',
+    'github_repo_summary',
+    'github_search_repositories',
+    'reports_generate_release_notes',
+    'reports_generate_repo_health',
+    'reports_generate_weekly_activity',
+    'reports_get_status',
+    'reports_list_recent',
+  ])
+# ---

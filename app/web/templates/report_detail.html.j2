@@ -1,0 +1,37 @@
+{% extends "base.html.j2" %}
+{% block title %}{{ run.title or "Informe" }}{% endblock %}
+{% block content %}
+<hgroup>
+  <h1>{{ run.title or KIND_LABELS[run.kind] }}</h1>
+  <p>{{ KIND_LABELS[run.kind] }} · creado {{ run.created_at | dt }} por <code>{{ run.requested_by }}</code></p>
+</hgroup>
+{% include "partials/report_status.html.j2" %}
+{% if run.error %}<article class="flash error" role="alert"><strong>Error:</strong> {{ run.error }}</article>{% endif %}
+{% if run.status == "succeeded" %}
+<article>
+  <header><strong>Resumen ejecutivo</strong>{% if run.summary_source == "llm" %} <small class="muted">· generado con IA ({{ run.llm_model }})</small>{% endif %}</header>
+  {{ run.summary | md }}
+  <footer>
+    {% for a in run.artifacts %}
+    <a role="button" class="outline small" href="/api/v1/reports/{{ run.id }}/artifacts/{{ a.format }}">{{ a.format | upper }} <small>({{ (a.bytes / 1024) | round(1) }} KB)</small></a>
+    {% endfor %}
+  </footer>
+</article>
+{% endif %}
+<details>
+  <summary>Parámetros</summary>
+  <pre><code>{{ run.params | tojson(indent=2) }}</code></pre>
+  <p><small>Formatos: {{ run.formats | join(", ") }} · intentos: {{ run.attempts }}{% if run.finished_at %} · terminado {{ run.finished_at | dt }}{% endif %}</small></p>
+</details>
+{% if run.deliveries %}
+<h3>Entregas</h3>
+<table>
+  <thead><tr><th>Canal</th><th>Destino</th><th>Estado</th><th>Intentos</th><th>Error</th></tr></thead>
+  <tbody>
+    {% for d in run.deliveries %}
+    <tr><td>{{ d.channel }}</td><td>{{ d.target }}</td><td><span class="badge {{ d.status }}">{{ d.status }}</span></td><td>{{ d.attempts }}</td><td><small>{{ d.last_error or "" }}</small></td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

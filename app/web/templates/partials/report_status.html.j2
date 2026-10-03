@@ -1,0 +1,4 @@
+<p id="run-status"{% if not run.is_finished %} hx-get="/reports/{{ run.id }}/status" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  Estado: <span class="badge {{ run.status }}">{{ run.status }}</span>
+  {% if not run.is_finished %}<small class="muted" aria-busy="true">generando…</small>{% endif %}
+</p>

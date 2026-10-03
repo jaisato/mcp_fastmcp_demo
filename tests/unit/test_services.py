@@ -1,0 +1,200 @@
+"""Casos de uso: informes, reintentos, política de LLM, programaciones, scheduler y entregas."""
+
+from __future__ import annotations
+
+import asyncio
+import uuid
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from app.auth.security import SYSTEM_PRINCIPAL
+from app.db.models import ReportRun, Schedule
+from app.jobs import scheduler
+from app.services import deliveries, repositories, schedules
+from app.services import reports as report_service
+from app.services.errors import NotFoundError, ValidationFailed
+from tests.support import FULL
+
+
+async def _create(ctx, **kwargs):
+    async with ctx.sessionmaker() as session:
+        run, _ = await report_service.create_run(
+            ctx, session, principal=SYSTEM_PRINCIPAL, enqueue=False, **kwargs
+        )
+    return run
+
+
+async def test_validaciones_al_crear(ctx):
+    with pytest.raises(ValidationFailed, match="desconocido"):
+        await _create(ctx, kind="otro", params={}, formats=None)
+    with pytest.raises(ValidationFailed, match="Formatos"):
+        await _create(ctx, kind="repo_health", params={"repository": FULL}, formats=["odt"])
+    with pytest.raises(ValidationFailed):
+        await _create(ctx, kind="repo_health", params={"repository": "nope"}, formats=None)
+    run = await _create(ctx, kind="repo_health", params={"repository": FULL}, formats=None)
+    assert run.formats == ["pdf", "markdown"]
+    assert report_service.repositories_of("weekly_activity", {"repositories": ["a/b"]}) == ["a/b"]
+    assert report_service.repositories_of("repo_health", {}) == []
+
+
+async def test_ejecucion_idempotente_y_errores_transitorios(ctx, fake_github):
+    run = await _create(ctx, kind="repo_health", params={"repository": FULL}, formats=["markdown"])
+    fake_github.fail_with["/octo/demo"] = 502
+    with pytest.raises(report_service.TransientReportError):
+        await report_service.execute_run(ctx, run.id)
+    async with ctx.sessionmaker() as session:
+        assert (await report_service.get_run(session, run.id)).status == "queued"
+    fake_github.fail_with.clear()
+    done = await report_service.execute_with_retries(ctx, run.id, base_delay=0)
+    assert done.status == "succeeded"
+    assert done.attempts == 2
+    again = await report_service.execute_run(ctx, run.id)
+    assert again.attempts == 2  # ya terminado: no se repite
+
+
+async def test_reintentos_agotados(ctx, fake_github):
+    run = await _create(ctx, kind="repo_health", params={"repository": FULL}, formats=["markdown"])
+    fake_github.fail_with["/octo/demo"] = 502
+    final = await report_service.execute_with_retries(ctx, run.id, max_attempts=2, base_delay=0)
+    assert final.status == "failed"
+    assert "502" in final.error
+
+
+async def test_error_inesperado_se_registra(ctx, fake_github, monkeypatch):
+    run = await _create(ctx, kind="repo_health", params={"repository": FULL}, formats=["markdown"])
+
+    async def boom(*args, **kwargs):
+        raise KeyError("x")
+
+    monkeypatch.setattr(report_service, "generate_report", boom)
+    final = await report_service.execute_run(ctx, run.id)
+    assert final.status == "failed"
+    assert final.error == "Error interno: KeyError"
+
+
+async def test_politica_de_llm(ctx, fake_github):
+    fake_github.repos["octo/privado"] = {
+        **fake_github.repos[FULL],
+        "full_name": "octo/privado",
+        "private": True,
+    }
+    async with ctx.sessionmaker() as session:
+        assert await repositories.llm_allowed_for(session, ctx.github, [FULL])
+        assert not await repositories.llm_allowed_for(session, ctx.github, ["octo/privado"])
+        await repositories.create_repository(session, ctx.github, full_name="octo/privado", actor="t")
+        assert await repositories.llm_allowed_for(session, ctx.github, ["octo/privado"])
+        repo = await repositories.get_by_full_name(session, "octo/privado")
+        await repositories.update_repository(session, repo.id, llm_allowed=False, actor="t")
+        assert not await repositories.llm_allowed_for(session, ctx.github, ["octo/privado", FULL])
+        with pytest.raises(NotFoundError):
+            await repositories.update_repository(session, uuid.uuid4(), llm_allowed=True, actor="t")
+        with pytest.raises(NotFoundError):
+            await repositories.delete_repository(session, uuid.uuid4(), actor="t")
+
+
+def test_next_runs_en_zona_horaria():
+    after = datetime(2026, 3, 27, 12, 0, tzinfo=UTC)  # antes del cambio de hora en Madrid
+    runs = schedules.next_runs("0 8 * * 1", "Europe/Madrid", after, count=2)
+    assert runs[0] == datetime(2026, 3, 30, 6, 0, tzinfo=UTC)  # CEST (UTC+2)
+    assert runs[1] - runs[0] == timedelta(days=7)
+    with pytest.raises(ValidationFailed, match="cron"):
+        schedules.next_runs("no es cron", "UTC", after)
+    with pytest.raises(ValidationFailed, match="Zona"):
+        schedules.next_runs("0 8 * * 1", "Marte/Olympus", after)
+    with pytest.raises(ValidationFailed, match="15 minutos"):
+        schedules.validate_cron("*/5 * * * *", "UTC")
+
+
+async def test_programaciones_y_scheduler(ctx, fake_github):
+    enqueued: list[uuid.UUID] = []
+
+    async def capture(run_id: uuid.UUID) -> None:
+        enqueued.append(run_id)
+
+    ctx.enqueue = capture
+    async with ctx.sessionmaker() as session:
+        schedule = await schedules.create_schedule(
+            session, ctx.secret_box, name="Salud", kind="repo_health", params={"repository": FULL},
+            cron="0 * * * *", formats=["markdown"],
+            channels=[{"type": "slack", "webhook_url": "https://hooks.slack.com/services/T/B/X"}], actor="t",
+        )  # fmt: skip
+        schedule.next_run_at = datetime.now(UTC) - timedelta(minutes=1)
+        await session.commit()
+        assert schedule.channels[0]["webhook_url"].startswith("enc:v1:")
+        with pytest.raises(ValidationFailed, match="nombre"):
+            await schedules.create_schedule(
+                session, ctx.secret_box, name=" ", kind="repo_health", params={"repository": FULL},
+                cron="0 * * * *", actor="t",
+            )  # fmt: skip
+        with pytest.raises(ValidationFailed, match="Canal"):
+            await schedules.update_schedule(
+                session, ctx.secret_box, schedule.id, actor="t", channels=[{"type": "email", "to": []}]
+            )
+
+    created = await scheduler.tick(ctx)
+    assert created == enqueued and len(created) == 1
+    assert await scheduler.tick(ctx) == []  # next_run_at avanzó
+    async with ctx.sessionmaker() as session:
+        run = (await session.execute(select(ReportRun))).scalar_one()
+        assert run.schedule_id == schedule.id
+        assert run.requested_by == f"schedule:{schedule.id}"
+        refreshed = await session.get(Schedule, schedule.id)
+        assert refreshed.last_run_id == run.id and refreshed.next_run_at > datetime.now(UTC).replace(
+            tzinfo=None
+        )
+        updated = await schedules.update_schedule(
+            session, ctx.secret_box, schedule.id, actor="t", cron="30 9 * * *", timezone="UTC",
+            formats=["pdf"], params={"repository": FULL}, name="Nuevo",
+        )  # fmt: skip
+        assert updated.cron == "30 9 * * *" and updated.name == "Nuevo"
+        assert schedules.schedule_to_dict(updated, ctx.secret_box)["channels"][0]["type"] == "slack"
+        await schedules.delete_schedule(session, schedule.id, actor="t")
+        await session.commit()
+        with pytest.raises(NotFoundError):
+            await schedules.get_schedule(session, schedule.id)
+
+
+async def test_run_forever_se_detiene(ctx):
+    ctx.settings.scheduler_interval_seconds = 0.01
+    stop = asyncio.Event()
+    task = asyncio.create_task(scheduler.run_forever(ctx, stop))
+    await asyncio.sleep(0.05)
+    stop.set()
+    await asyncio.wait_for(task, timeout=2)
+
+
+async def test_heartbeat(fake_github):
+    fake_github.router.get("https://hc.example/ping").respond(200)
+    await scheduler._heartbeat("https://hc.example/ping")
+    await scheduler._heartbeat(None)
+
+
+async def test_entregas_con_reintentos(ctx, fake_github):
+    calls: list[httpx.Request] = []
+
+    def flaky(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(500 if len(calls) == 1 else 200)
+
+    fake_github.router.post("https://hooks.example.test/flaky").mock(side_effect=flaky)
+    fake_github.router.post("https://hooks.example.test/down").respond(503)
+    run = await _create(ctx, kind="repo_health", params={"repository": FULL}, formats=["pdf"])
+    await report_service.execute_run(ctx, run.id)
+    channels = [
+        {"type": "webhook", "url": "https://hooks.example.test/flaky"},
+        {"type": "webhook", "url": "https://hooks.example.test/down"},
+        {"type": "email", "to": ["a@example.com"]},
+    ]
+    results = await deliveries.deliver_run(ctx, run.id, channels=channels, base_delay=0)
+    statuses = [(d.channel, d.status, d.attempts) for d in results]
+    assert statuses == [("webhook", "sent", 2), ("webhook", "failed", 3), ("email", "failed", 3)]
+    assert "SMTP" in results[2].last_error
+    assert await deliveries.deliver_run(ctx, run.id, channels=[]) == []
+
+
+async def test_entregas_de_run_no_terminado(ctx):
+    run = await _create(ctx, kind="repo_health", params={"repository": FULL}, formats=["pdf"])
+    assert await deliveries.deliver_run(ctx, run.id) == []

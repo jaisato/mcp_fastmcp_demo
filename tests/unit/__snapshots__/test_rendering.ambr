@@ -1,0 +1,129 @@
+# serializer version: 1
+# name: test_markdown_de_release_notes
+  '''
+  # Release notes octo/demo: v1.0.0 → v1.1.0
+  
+  _Repositorio: [octo/demo](https://github.com/octo/demo) · Generado: 2026-09-21 12:00 UTC · [Ver comparación en GitHub](https://github.com/octo/demo/compare/v1.0.0...v1.1.0)_
+  
+  ## Resumen ejecutivo
+  
+  - Resumen de prueba.
+  
+  ## Cifras
+  
+  | Métrica | Valor |
+  |---|---|
+  | Commits | 5 |
+  | Personas | 4 |
+  | Ficheros modificados | 2 |
+  | Líneas | +15 / -3 |
+  | Cambios incompatibles | 1 |
+  
+  ## Cambios incompatibles
+  
+  - **cambia el formato de cursor** ([b200000](https://github.com/octo/demo/commit/b2))
+  
+  ## Nuevas funcionalidades
+  
+  - **api:** endpoint de informes ([#12](https://github.com/octo/demo/pull/12)) — alice ([a100000](https://github.com/octo/demo/commit/a1))
+  
+  ## Correcciones
+  
+  - corrige paginación — bob ([b200000](https://github.com/octo/demo/commit/b2))
+  
+  ## Documentación
+  
+  - README — alice ([c300000](https://github.com/octo/demo/commit/c3))
+  
+  ## Mantenimiento
+  
+  - **deps:** bump httpx — Dependabot ([e500000](https://github.com/octo/demo/commit/e5))
+  
+  ## Otros cambios
+  
+  - Añade &lt;script&gt;alert(1)&lt;/script&gt; al título — carol ([f600000](https://github.com/octo/demo/commit/f6))
+  
+  ## Contribuidores
+  
+  | Persona | Commits |
+  |---|---:|
+  | alice | 2 |
+  | bob | 1 |
+  | carol | 1 |
+  | Dependabot | 1 |
+  
+  '''
+# ---
+# name: test_markdown_semanal_y_salud[health]
+  '''
+  # Salud del repositorio octo/demo: 51/100 (D)
+  
+  _[octo/demo](https://github.com/octo/demo) · Repositorio de demostración · Generado: 2026-09-21 12:00 UTC_
+  
+  ## Resumen ejecutivo
+  
+  ## Puntuación: 51/100 (nota D)
+  
+  | Componente | Puntos | Detalle |
+  |---|---:|---|
+  | Actividad | 25 / 25 | Último push hace 2 días. |
+  | Releases | 0 / 15 | No hay releases publicadas. |
+  | Gestión de issues | 15 / 15 | Sin issues nuevas en 90 días (0 cerradas). |
+  | Flujo de PRs | 9 / 15 | Sin PRs mergeados en 90 días. |
+  | Bus factor | 0 / 10 | 0 persona(s) concentran la mitad de los commits de 90 días. |
+  | Perfil de comunidad | 0 / 10 | Perfil de comunidad no disponible. |
+  | CI | 2 / 10 | No se han encontrado ejecuciones de GitHub Actions en la rama principal. |
+  
+  ## Recomendaciones
+  
+  - Publica releases versionadas con notas para que los consumidores actualicen con confianza.
+  - Reparte el conocimiento: pairing, revisiones cruzadas y documentación de lo crítico.
+  - Añade README, CONTRIBUTING, CODE_OF_CONDUCT, LICENSE y plantillas de issues/PR.
+  - Configura o arregla GitHub Actions en la rama principal (tests, lint y build).
+  
+  ## Datos del repositorio
+  
+  | Dato | Valor |
+  |---|---|
+  | Estrellas | 120 |
+  | Forks | 8 |
+  | Issues + PRs abiertos | 5 |
+  | Lenguaje | Python |
+  | Licencia | MIT |
+  | Rama principal | main |
+  | Último push | 2026-09-19T12:00:00+00:00 |
+  | Última release | — |
+  | Cadencia de releases (mediana) | — |
+  | Commits (90 días) | 0 |
+  | Bus factor | 0 |
+  | Ficheros de comunidad | — |
+  
+  '''
+# ---
+# name: test_markdown_semanal_y_salud[weekly]
+  '''
+  # Actividad semanal 2026-09-21 – 2026-09-21:
+  
+  _Periodo: 2026-09-21 – 2026-09-21 (UTC, ambos incluidos) · Generado: 2026-09-21 12:00 UTC_
+  
+  ## Resumen ejecutivo
+  
+  ## Totales
+  
+  | Métrica | Valor |
+  |---|---:|
+  | Commits | 0 |
+  | PRs abiertos | 0 |
+  | PRs mergeados | 0 |
+  | Issues abiertas | 0 |
+  | Issues cerradas | 0 |
+  | Releases | 0 |
+  | PRs estancados (> 14 días) | 0 |
+  
+  ## Por repositorio
+  
+  | Repositorio | Commits | Personas | PRs abiertos | PRs mergeados | Mediana a merge | Issues +/- |
+  |---|---:|---:|---:|---:|---:|---:|
+  
+  '''
+# ---

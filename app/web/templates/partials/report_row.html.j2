@@ -1,0 +1,6 @@
+<tr id="run-{{ run.id }}"{% if not run.is_finished %} hx-get="/reports/{{ run.id }}/row" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  <td><a href="/reports/{{ run.id }}">{{ run.title or (KIND_LABELS[run.kind] ~ " · " ~ (run.params.repository or (run.params.repositories | join(", ")))) }}</a></td>
+  <td>{{ KIND_LABELS[run.kind] }}</td>
+  <td><span class="badge {{ run.status }}">{{ run.status }}</span></td>
+  <td><small>{{ run.created_at | dt }}</small></td>
+</tr>

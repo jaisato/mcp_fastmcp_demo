@@ -1,0 +1,151 @@
+# Entorno local de RepoPulse (Docker + WSL2).
+#   make bootstrap   -> build + migraciones + usuario admin y API key de desarrollo
+#   make up          -> levanta el stack (API con recarga en caliente)
+# Valores por defecto en .env.example; tus secretos locales en .env (no versionado).
+name: repopulse
+
+x-app: &app
+  image: repopulse:dev
+  build:
+    context: .
+    target: dev
+    args:
+      UID: ${LOCAL_UID:-1000}
+      GID: ${LOCAL_GID:-1000}
+  env_file:
+    - path: .env.example
+      required: true
+    - path: .env
+      required: false
+  environment:
+    # Sobrescribibles desde el shell (p. ej. e2e: GITHUB_API_URL=http://github-stub:8081).
+    GITHUB_API_URL: ${GITHUB_API_URL:-https://api.github.com}
+    LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+  volumes:
+    - .:/workspace
+    - ./data:/data
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    s3:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+
+  api:
+    <<: *app
+    command:
+      - uvicorn
+      - app.main:create_app
+      - --factory
+      - --host=0.0.0.0
+      - --port=8080
+      - --reload
+      - --reload-dir=app
+    ports:
+      - "8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+
+  worker:
+    <<: *app
+    command:
+      - taskiq
+      - worker
+      - app.jobs.broker:broker
+      - app.jobs.tasks
+      - --workers=1
+      - --max-async-tasks=4
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  scheduler:
+    <<: *app
+    command: ["python", "-m", "app.jobs.scheduler"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: repopulse
+      POSTGRES_PASSWORD: repopulse
+      POSTGRES_DB: repopulse
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U repopulse -d repopulse"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: valkey/valkey:9.0-alpine
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # Object storage S3-compatible. MinIO dejó de publicar imágenes de la edición
+  # community; RustFS (Apache-2.0) es compatible con la API S3 y con el SDK.
+  s3:
+    image: rustfs/rustfs:1.0.0
+    environment:
+      RUSTFS_ACCESS_KEY: repopulse
+      RUSTFS_SECRET_KEY: repopulse-dev-secret
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - s3data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health || nc -z 127.0.0.1 9000"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.31
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+    restart: unless-stopped
+
+  # Solo para tests e2e: API de GitHub simulada + receptor de webhooks.
+  github-stub:
+    <<: *app
+    profiles: ["e2e"]
+    command: ["uvicorn", "tests.e2e.github_stub:app", "--host=0.0.0.0", "--port=8081"]
+    ports:
+      - "8081:8081"
+    depends_on: {}
+
+volumes:
+  pgdata:
+  s3data:

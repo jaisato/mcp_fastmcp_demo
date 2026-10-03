@@ -1,0 +1,36 @@
+{
+  // Dev Container opcional (VS Code + extensión Dev Containers, desde WSL2).
+  // Reutiliza compose.yaml: el editor se adjunta al servicio "api" con el código montado en /workspace.
+  "name": "RepoPulse",
+  "dockerComposeFile": ["../compose.yaml"],
+  "service": "api",
+  "workspaceFolder": "/workspace",
+  "runServices": ["api", "worker", "scheduler", "postgres", "redis", "s3", "mailpit"],
+  "shutdownAction": "none",
+  "remoteUser": "app",
+  "forwardPorts": [8080, 8025, 9001],
+  "portsAttributes": {
+    "8080": { "label": "API / panel / MCP" },
+    "8025": { "label": "Mailpit" },
+    "9001": { "label": "RustFS console" }
+  },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "python.defaultInterpreterPath": "/opt/venv/bin/python",
+        "python.testing.pytestEnabled": true,
+        "python.testing.pytestArgs": ["-m", "not integration and not e2e and not live"],
+        "editor.formatOnSave": true,
+        "[python]": { "editor.defaultFormatter": "charliermarsh.ruff" },
+        "files.eol": "\n"
+      },
+      "extensions": [
+        "ms-python.python",
+        "charliermarsh.ruff",
+        "ms-python.mypy-type-checker",
+        "samuelcolvin.jinjahtml",
+        "redhat.vscode-yaml"
+      ]
+    }
+  }
+}

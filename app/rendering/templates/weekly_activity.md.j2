@@ -1,0 +1,67 @@
+# {{ report.title | md }}
+
+_Periodo: {{ report.since | dt }} – {{ report.until | dt }} (UTC, ambos incluidos) · Generado: {{ report.generated_at | dt }}_
+
+## Resumen ejecutivo
+
+{{ report.summary }}
+
+{% if report.summary_source == "llm" %}
+_Resumen generado con IA a partir de los datos del informe; revisa las cifras antes de difundirlo._
+{% endif %}
+
+## Totales
+
+| Métrica | Valor |
+|---|---:|
+| Commits | {{ report.totals.commits }} |
+| PRs abiertos | {{ report.totals.prs_opened }} |
+| PRs mergeados | {{ report.totals.prs_merged }} |
+| Issues abiertas | {{ report.totals.issues_opened }} |
+| Issues cerradas | {{ report.totals.issues_closed }} |
+| Releases | {{ report.totals.releases }} |
+| PRs estancados (> {{ report.stale_pr_days }} días) | {{ report.totals.stale_prs }} |
+
+## Por repositorio
+
+| Repositorio | Commits | Personas | PRs abiertos | PRs mergeados | Mediana a merge | Issues +/- |
+|---|---:|---:|---:|---:|---:|---:|
+{% for r in report.repositories %}
+| [{{ r.repository | md }}]({{ r.url | url }}) | {{ r.commits }} | {{ r.authors }} | {{ r.prs_opened }} | {{ r.prs_merged }} | {{ r.median_hours_to_merge | hours }} | +{{ r.issues_opened }} / -{{ r.issues_closed }} |
+{% endfor %}
+
+{% for r in report.repositories %}
+## {{ r.repository | md }}
+
+{% if r.truncated %}
+> Aviso: se alcanzó el máximo de commits procesados; las cifras de commits son un mínimo.
+
+{% endif %}
+{% if r.top_contributors %}
+**Personas más activas:** {% for c in r.top_contributors %}{{ c.name | md }} ({{ c.commits }}){% if not loop.last %}, {% endif %}{% endfor %}
+
+{% endif %}
+{% if r.releases %}
+**Releases:** {% for rel in r.releases %}[{{ rel.tag | md }}]({{ rel.url | url }}){% if rel.prerelease %} (pre){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}
+
+{% endif %}
+{% if r.merged_prs %}
+### PRs mergeados
+
+{% for p in r.merged_prs %}
+- [#{{ p.number }}]({{ p.url | url }}) {{ p.title | md }}{% if p.author %} — {{ p.author | md }}{% endif %} ({{ p.hours_to_merge | hours }})
+{% endfor %}
+
+{% else %}
+_Sin PRs mergeados en el periodo._
+
+{% endif %}
+{% if r.stale_prs %}
+### PRs estancados
+
+{% for p in r.stale_prs %}
+- [#{{ p.number }}]({{ p.url | url }}) {{ p.title | md }}{% if p.author %} — {{ p.author | md }}{% endif %} ({{ p.days_idle }} días sin actividad)
+{% endfor %}
+
+{% endif %}
+{% endfor %}

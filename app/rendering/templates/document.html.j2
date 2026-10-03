@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="RepoPulse">
+<title>{{ title }}</title>
+<style>
+  @page {
+    size: A4;
+    margin: 18mm 16mm 20mm 16mm;
+    @bottom-left { content: "RepoPulse"; font-size: 8pt; color: #6b7280; }
+    @bottom-right { content: counter(page) " / " counter(pages); font-size: 8pt; color: #6b7280; }
+  }
+  :root { --fg: #111827; --muted: #6b7280; --accent: #2563eb; --line: #e5e7eb; --soft: #f3f4f6; }
+  html { font-family: "DejaVu Sans", "Segoe UI", Arial, sans-serif; font-size: 10.5pt; color: var(--fg); }
+  body { max-width: 60rem; margin: 0 auto; padding: 1.5rem; line-height: 1.45; }
+  header.rp { border-bottom: 3px solid var(--accent); margin-bottom: 1rem; padding-bottom: .4rem; }
+  header.rp .brand { color: var(--accent); font-weight: bold; letter-spacing: .08em; font-size: 9pt; }
+  header.rp .subtitle { color: var(--muted); font-size: 9pt; }
+  h1 { font-size: 18pt; margin: .2rem 0 .6rem; }
+  h2 { font-size: 13pt; margin-top: 1.4rem; border-bottom: 1px solid var(--line); padding-bottom: .15rem; }
+  h3 { font-size: 11pt; margin-top: 1rem; }
+  a { color: var(--accent); text-decoration: none; }
+  table { border-collapse: collapse; width: 100%; margin: .5rem 0 1rem; font-size: 9.5pt; }
+  th, td { border: 1px solid var(--line); padding: .3rem .45rem; text-align: left; vertical-align: top; }
+  th { background: var(--soft); }
+  td[align="right"], th[align="right"] { text-align: right; }
+  blockquote { margin: .6rem 0; padding: .4rem .8rem; border-left: 4px solid #f59e0b; background: #fffbeb; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 9pt; background: var(--soft); padding: 0 .2rem; }
+  ul { padding-left: 1.2rem; }
+  li { margin: .15rem 0; }
+  @media print { body { padding: 0; } a { color: var(--fg); } }
+</style>
+</head>
+<body>
+<header class="rp">
+  <div class="brand">REPOPULSE</div>
+  {% if subtitle %}<div class="subtitle">{{ subtitle }}</div>{% endif %}
+</header>
+<main>
+{{ body | safe }}
+</main>
+</body>
+</html>
