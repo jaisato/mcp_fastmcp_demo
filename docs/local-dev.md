@@ -38,8 +38,12 @@ make logs        # logs de api, worker y scheduler
 
 ## 3. Servicios y puertos
 
-| Servicio | Puerto | Notas |
-|----------|--------|-------|
+Todos los puertos se publican solo en `127.0.0.1` del host: `localhost:<puerto>` funciona desde Ubuntu y desde el navegador de Windows, pero nada queda accesible desde la red. El stack usa credenciales de desarrollo (Postgres `repopulse`/`repopulse`, RustFS `repopulse`/`repopulse-dev-secret`, Valkey sin contraseña, Mailpit sin login) y Docker publica los puertos saltándose las reglas de `ufw`, así que en `0.0.0.0` quedarían abiertos a toda la red.
+
+Si necesitas llegar desde otro equipo, lo más seguro es un túnel SSH (`ssh -L 8080:127.0.0.1:8080 <host>`). Como alternativa, `BIND_ADDRESS=0.0.0.0` en `.env` (o exportada en el shell; Compose la lee al interpolar `compose.yaml`, no desde `.env.example`) publica **todos** los puertos en todas las interfaces: solo en una red de confianza, y ajusta `PUBLIC_BASE_URL` y `S3_PUBLIC_ENDPOINT_URL` a la IP del host para que los enlaces y las URLs firmadas funcionen desde fuera.
+
+| Servicio | Puerto (en `127.0.0.1`) | Notas |
+|----------|-------------------------|-------|
 | api | 8080 | Recarga en caliente (`--reload`) con el código montado en `/workspace` |
 | worker / scheduler | — | Tras cambiar código de informes, reinícialos con `make restart` |
 | postgres | 5432 | `repopulse` / `repopulse`; datos en el volumen `pgdata` |
@@ -87,3 +91,4 @@ Fuera de Docker también puedes usar `uv`: `uv sync && uv run pytest -m "not int
 | `403 rate limit` de GitHub | Añade `GITHUB_TOKEN` a `.env` y ejecuta `make restart` |
 | El worker no refleja cambios | `make restart` (solo la API tiene recarga en caliente) |
 | Puerto ocupado (5432, 6379…) | Para el servicio local o cambia el mapeo de puertos en `compose.yaml` |
+| No llego al stack desde otro equipo | Los puertos solo se publican en `127.0.0.1`: túnel SSH o `BIND_ADDRESS=0.0.0.0` (ver §3) |
