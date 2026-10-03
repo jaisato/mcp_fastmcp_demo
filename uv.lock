@@ -2121,7 +2121,7 @@ requires-dist = [
     { name = "taskiq-redis", specifier = ">=1.2.4,<2" },
     { name = "typer", specifier = ">=0.12" },
     { name = "tzdata", specifier = ">=2024.1" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
     { name = "weasyprint", specifier = ">=62" },
 ]
 

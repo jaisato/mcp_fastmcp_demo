@@ -7,7 +7,7 @@ requires-python = ">=3.12,<3.13"
 license = { text = "MIT" }
 dependencies = [
     "fastapi>=0.142.2",
-    "uvicorn[standard]>=0.30",
+    "uvicorn[standard]>=0.54.0",
     "fastmcp>=3.0,<4",
     # mcp 2.x cambia la API del cliente (CallToolResult.is_error en vez de isError), que
     # app/client/mcp_stdio_client.py usa directamente; fastmcp 4 depende de mcp 2.
