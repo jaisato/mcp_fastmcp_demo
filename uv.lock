@@ -2132,7 +2132,7 @@ dev = [
     { name = "boto3-stubs", extras = ["s3"], specifier = ">=1.43.105" },
     { name = "diff-cover", specifier = ">=9.0" },
     { name = "hypothesis", specifier = ">=6.168.3" },
-    { name = "moto", extras = ["s3"], specifier = ">=5.0" },
+    { name = "moto", extras = ["s3"], specifier = ">=5.2.3" },
     { name = "mypy", specifier = ">=1.11" },
     { name = "pre-commit", specifier = ">=3.8" },
     { name = "pypdf", specifier = ">=4.3" },
