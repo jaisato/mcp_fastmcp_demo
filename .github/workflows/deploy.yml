@@ -33,7 +33,11 @@ concurrency:
 jobs:
   deploy:
     name: Desplegar
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # El despliegue automático solo tiene sentido con el entorno configurado: sin la variable DOMAIN
+    # (ver docs/deploy.md) fallaría en cada push a main. El lanzamiento manual siempre se ejecuta.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && vars.DOMAIN != '')
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'staging' }}
     steps:
