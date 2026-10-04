@@ -109,7 +109,7 @@ services:
     restart: unless-stopped
 
   redis:
-    image: valkey/valkey:9.0-alpine
+    image: valkey/valkey:9.1-alpine
     command: ["valkey-server", "--save", "", "--appendonly", "no"]
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:6379:6379"

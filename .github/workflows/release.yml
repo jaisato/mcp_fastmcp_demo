@@ -76,6 +76,9 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Atestar procedencia
+        # Las atestaciones no existen en repositorios privados de una cuenta personal: la API responde
+        # "Feature not available for user-owned private repositories". Se omite hasta que el repo sea público.
+        if: github.event.repository.visibility == 'public'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE_NAME }}
