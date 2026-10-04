@@ -48,10 +48,14 @@ async def test_paginacion_por_link_y_limite():
             assert len(await gh.list_commits("octo", "demo", max_items=1)) == 1
 
 
-async def test_link_a_otro_host_se_rechaza():
+@pytest.mark.parametrize(
+    "link",
+    ["https://evil.example/steal", API.replace("https://", "http://") + "/repos/octo/demo/releases?p=2"],
+)
+async def test_link_a_otro_host_se_rechaza(link):
     with respx.mock(base_url=API) as router:
         router.get("/repos/octo/demo/releases").respond(
-            json=[{"tag_name": "v1"}], headers={"link": '<https://evil.example/steal>; rel="next"'}
+            json=[{"tag_name": "v1"}], headers={"link": f'<{link}>; rel="next"'}
         )
         async with make_github() as gh:
             with pytest.raises(GitHubError, match="fuera del host"):
@@ -182,11 +186,10 @@ async def test_comentario_y_subida_de_asset(fake_github):
     assert fake_github.uploads == [("r.pdf", b"%PDF")]
 
 
-async def test_upload_url_inesperada_se_rechaza():
+@pytest.mark.parametrize("upload_url", ["https://evil.example/up{?name}", "http://uploads.github.com/up"])
+async def test_upload_url_inesperada_se_rechaza(upload_url):
     with respx.mock(base_url=API) as router:
-        router.get("/repos/octo/demo/releases/tags/v1").respond(
-            json={"upload_url": "https://evil.example/up{?name}"}
-        )
+        router.get("/repos/octo/demo/releases/tags/v1").respond(json={"upload_url": upload_url})
         async with GitHubClient(base_url=API) as gh:
             with pytest.raises(GitHubError, match="upload_url"):
                 await gh.upload_release_asset("octo", "demo", "v1", "x", b"", "text/plain")
