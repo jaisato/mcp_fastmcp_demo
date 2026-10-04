@@ -287,6 +287,19 @@ async def _store_artifacts(
         )
 
 
+async def _discard_attempt(session: AsyncSession, run: ReportRun) -> None:
+    """Deshace lo que dejó a medias un intento fallido y recarga la ejecución.
+
+    Si el fallo vino de la propia BD (p. ej. una conexión caída, que asyncpg señala con un
+    OSError) la sesión queda inservible y el commit del estado ``failed``/``queued`` lanzaba
+    PendingRollbackError: la ejecución se quedaba en ``running`` para siempre. También evita
+    persistir artefactos a medio guardar (borrados los del intento anterior y solo parte de los
+    nuevos) cuando falla el almacenamiento a mitad de ``_store_artifacts``.
+    """
+    await session.rollback()
+    await session.refresh(run)
+
+
 async def execute_run(ctx: AppContext, run_id: uuid.UUID, *, max_attempts: int = 3) -> ReportRun:
     """Ejecuta una ejecución encolada. Idempotente: si ya terminó con éxito no hace nada."""
     async with ctx.sessionmaker() as session:
@@ -317,9 +330,11 @@ async def execute_run(ctx: AppContext, run_id: uuid.UUID, *, max_attempts: int =
             if outcome.error:
                 log.warning("report_summary_fallback", run_id=str(run.id), error=outcome.error)
         except _PERMANENT_ERRORS as exc:
+            await _discard_attempt(session, run)
             run.status = "failed"
             run.error = str(exc)[:2000]
         except _TRANSIENT_ERRORS as exc:
+            await _discard_attempt(session, run)
             run.error = str(exc)[:2000]
             if run.attempts < max_attempts:
                 run.status = "queued"
@@ -327,7 +342,9 @@ async def execute_run(ctx: AppContext, run_id: uuid.UUID, *, max_attempts: int =
                 raise TransientReportError(run.error) from exc
             run.status = "failed"
         except Exception as exc:
-            log.exception("report_run_crashed", run_id=str(run.id))
+            # run_id y no run.id: con la sesión rota, leer atributos de run también falla.
+            log.exception("report_run_crashed", run_id=str(run_id))
+            await _discard_attempt(session, run)
             run.status = "failed"
             run.error = f"Error interno: {type(exc).__name__}"
         run.finished_at = utcnow() if run.status in FINAL_STATUSES else None
