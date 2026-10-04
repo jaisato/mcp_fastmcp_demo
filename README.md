@@ -63,6 +63,8 @@ make up          # api (recarga en caliente) + worker + scheduler + Postgres + V
 | http://localhost:8025 | Mailpit (emails enviados) |
 | http://localhost:9001 | Consola de RustFS (`repopulse` / `repopulse-dev-secret`) |
 
+Todos los puertos (también Postgres, Valkey, RustFS y Mailpit) se publican solo en `127.0.0.1` del host, porque el stack usa credenciales de desarrollo. `BIND_ADDRESS=0.0.0.0` en `.env` los expone en todas las interfaces: úsalo solo en una red de confianza (detalle en [docs/local-dev.md](docs/local-dev.md#3-servicios-y-puertos)).
+
 Pon tus secretos locales en `.env` (no versionado): `GITHUB_TOKEN` (recomendado, sube el límite de 60 a 5000 peticiones/h) y, para resúmenes reales, `LLM_PROVIDER`, `LLM_MODEL` y la API key del proveedor. Por defecto se usa `LLM_PROVIDER=fake`, un proveedor determinista sin red.
 
 `make help` lista todas las tareas: `logs`, `shell`, `migrate`, `makemigration m="..."`, `seed`, `fmt`, `lint`, `typecheck`, `test`, `cov`, `test-integration`, `test-e2e`, `check`, `mcp-stdio`, `mcp-inspector`, `image`…
@@ -120,6 +122,7 @@ Tools disponibles: `reports_generate_release_notes`, `reports_generate_weekly_ac
 - Privacidad: los repos privados solo se envían al LLM si están registrados con `llm_allowed=true`.
 - Webhooks firmados con HMAC y con protección anti-SSRF (bloqueo de redes privadas). Los secretos de los canales se cifran en BD con Fernet.
 - Rate limit por API key, cabeceras de seguridad y CSP. El contenedor corre como no-root, read-only y sin capabilities.
+- En local, `compose.yaml` publica todos los puertos solo en `127.0.0.1` (`BIND_ADDRESS`); en producción solo Caddy publica puertos y Postgres/Valkey viven en una red interna.
 
 ## Tests y calidad
 

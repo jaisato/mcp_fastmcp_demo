@@ -2,6 +2,16 @@
 #   make bootstrap   -> build + migraciones + usuario admin y API key de desarrollo
 #   make up          -> levanta el stack (API con recarga en caliente)
 # Valores por defecto en .env.example; tus secretos locales en .env (no versionado).
+#
+# Los puertos se publican SOLO en 127.0.0.1 del host (BIND_ADDRESS). El stack usa
+# credenciales de desarrollo conocidas (Postgres repopulse/repopulse, RustFS
+# repopulse/repopulse-dev-secret, Valkey sin contraseña, Mailpit sin login y los
+# endpoints legacy sin auth), y Docker publica los puertos saltándose el firewall
+# del host (ufw), así que en 0.0.0.0 quedarían abiertos a toda la red.
+# `localhost:PUERTO` sigue funcionando, también desde Windows con WSL2.
+# Para exponerlos en todas las interfaces (solo en una red de confianza):
+# BIND_ADDRESS=0.0.0.0 en .env o en el shell. Para acceso remoto, mejor un túnel
+# SSH: ssh -L 8080:127.0.0.1:8080 <host>.
 name: repopulse
 
 x-app: &app
@@ -50,7 +60,7 @@ services:
       - --reload
       - --reload-dir=app
     ports:
-      - "8080:8080"
+      - "${BIND_ADDRESS:-127.0.0.1}:8080:8080"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -88,7 +98,7 @@ services:
       POSTGRES_PASSWORD: repopulse
       POSTGRES_DB: repopulse
     ports:
-      - "5432:5432"
+      - "${BIND_ADDRESS:-127.0.0.1}:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:
@@ -102,7 +112,7 @@ services:
     image: valkey/valkey:9.1-alpine
     command: ["valkey-server", "--save", "", "--appendonly", "no"]
     ports:
-      - "6379:6379"
+      - "${BIND_ADDRESS:-127.0.0.1}:6379:6379"
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]
       interval: 5s
@@ -119,8 +129,8 @@ services:
       RUSTFS_SECRET_KEY: repopulse-dev-secret
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "${BIND_ADDRESS:-127.0.0.1}:9000:9000"
+      - "${BIND_ADDRESS:-127.0.0.1}:9001:9001"
     volumes:
       - s3data:/data
     healthcheck:
@@ -133,8 +143,8 @@ services:
   mailpit:
     image: axllent/mailpit:v1.31
     ports:
-      - "8025:8025"
-      - "1025:1025"
+      - "${BIND_ADDRESS:-127.0.0.1}:8025:8025"
+      - "${BIND_ADDRESS:-127.0.0.1}:1025:1025"
     restart: unless-stopped
 
   # Solo para tests e2e: API de GitHub simulada + receptor de webhooks.
@@ -143,7 +153,7 @@ services:
     profiles: ["e2e"]
     command: ["uvicorn", "tests.e2e.github_stub:app", "--host=0.0.0.0", "--port=8081"]
     ports:
-      - "8081:8081"
+      - "${BIND_ADDRESS:-127.0.0.1}:8081:8081"
     depends_on: {}
 
 volumes:
