@@ -123,7 +123,7 @@ services:
   # Object storage S3-compatible. MinIO dejó de publicar imágenes de la edición
   # community; RustFS (Apache-2.0) es compatible con la API S3 y con el SDK.
   s3:
-    image: rustfs/rustfs:1.0.0
+    image: rustfs/rustfs:1.0.1
     environment:
       RUSTFS_ACCESS_KEY: repopulse
       RUSTFS_SECRET_KEY: repopulse-dev-secret
