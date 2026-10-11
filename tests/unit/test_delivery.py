@@ -193,3 +193,58 @@ async def test_github_issue_y_release(fake_github):
     assert url.startswith("https://github.com/")
     assert "Actividad semanal" in fake_github.comments[0]["body"]
     assert fake_github.uploads == [("informe.pdf", b"%PDF")]
+
+
+def _fake_resolver(monkeypatch, *addresses: str) -> None:
+    """getaddrinfo de mentira: el nombre resuelve a ``addresses``."""
+    loop = asyncio.get_running_loop()
+
+    async def getaddrinfo(host, port, **_kwargs):
+        return [(None, None, None, "", (address, port)) for address in addresses]
+
+    monkeypatch.setattr(loop, "getaddrinfo", getaddrinfo)
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "64:ff9b::a9fe:a9fe",  # NAT64 → 169.254.169.254 (metadatos cloud)
+        "64:ff9b:1::a00:1",  # NAT64 local → 10.0.0.1
+        "::ffff:127.0.0.1",  # IPv4-mapped
+        "::7f00:1",  # IPv4-compatible → 127.0.0.1
+    ],
+)
+async def test_anti_ssrf_mira_la_ipv4_incrustada(monkeypatch, address):
+    _fake_resolver(monkeypatch, address)
+    with pytest.raises(senders.DeliveryError, match="no permitido"):
+        await senders.ensure_public_destination("https://hooks.example.test/x", allow_private=False)
+
+
+async def test_anti_ssrf_rechaza_si_alguna_ip_es_privada(monkeypatch):
+    _fake_resolver(monkeypatch, "8.8.8.8", "10.0.0.1")
+    with pytest.raises(senders.DeliveryError, match="no permitido"):
+        await senders.ensure_public_destination("https://hooks.example.test/x", allow_private=False)
+
+
+async def test_webhook_se_conecta_a_la_ip_validada(monkeypatch):
+    """Sin pinning, httpx volvía a resolver el nombre al conectar: un DNS con TTL 0
+    podía dar una IP pública a la comprobación y 127.0.0.1 a la conexión."""
+    _fake_resolver(monkeypatch, "93.184.216.34")
+    sink: list[httpx.Request] = []
+    channel = WebhookChannel(url="https://hooks.example.test:8443/x?a=1", secret="s")
+    await senders.send_webhook(
+        channel, payload(), settings=Settings(webhook_allow_private=False), transport=_transport(200, sink)
+    )
+    request = sink[0]
+    assert request.url.host == "93.184.216.34"
+    assert request.url.port == 8443
+    assert request.url.raw_path == b"/x?a=1"
+    assert request.headers["host"] == "hooks.example.test:8443"
+    assert request.extensions["sni_hostname"] == "hooks.example.test"
+
+
+def test_pinned_target_ipv6_y_sin_pinning():
+    url, headers, extensions = senders.pinned_target("https://h.example/p", "2606:4700::1")
+    assert url == "https://[2606:4700::1]/p"
+    assert headers == {"Host": "h.example"} and extensions == {"sni_hostname": "h.example"}
+    assert senders.pinned_target("http://127.0.0.1/x", None) == ("http://127.0.0.1/x", {}, {})
