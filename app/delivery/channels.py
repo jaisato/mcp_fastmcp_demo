@@ -32,8 +32,10 @@ class WebhookChannel(BaseModel):
     @field_validator("url")
     @classmethod
     def _v_url(cls, value: str) -> str:
-        if value.startswith("enc:"):
-            return value
+        # Sin excepción para valores "enc:...": los validadores solo ven texto plano
+        # (decrypt_channel descifra antes de validar). Aceptarlos dejaba que la API
+        # guardara cualquier "enc:..." sin validar, que encrypt_channels además
+        # guardaba tal cual si empezaba por "enc:v1:", y el error aparecía en la entrega.
         parts = urlsplit(value)
         if parts.scheme not in {"https", "http"} or not parts.hostname:
             raise ValueError("La URL del webhook debe ser http(s) y absoluta")
@@ -49,8 +51,6 @@ class SlackChannel(BaseModel):
     @field_validator("webhook_url")
     @classmethod
     def _v_url(cls, value: str) -> str:
-        if value.startswith("enc:"):
-            return value
         parts = urlsplit(value)
         if parts.scheme != "https" or parts.hostname != "hooks.slack.com":
             raise ValueError("El webhook de Slack debe ser https://hooks.slack.com/...")
@@ -119,7 +119,11 @@ def encrypt_channels(channels: list[Channel], box: SecretBox) -> list[dict[str, 
         data = channel.model_dump()
         for key in _SECRET_FIELDS.get(channel.type, ()):
             value = data.get(key)
-            if value and not box.is_encrypted(value):
+            # Siempre se cifra: lo que llega aquí es entrada validada en texto plano.
+            # Saltarse los valores que "parecían" cifrados guardaba tal cual un
+            # secreto "enc:v1:..." enviado por el cliente, que luego no se podía
+            # descifrar al entregar.
+            if value:
                 data[key] = box.encrypt(value)
         stored.append(data)
     return stored

@@ -248,3 +248,26 @@ def test_pinned_target_ipv6_y_sin_pinning():
     assert url == "https://[2606:4700::1]/p"
     assert headers == {"Host": "h.example"} and extensions == {"sni_hostname": "h.example"}
     assert senders.pinned_target("http://127.0.0.1/x", None) == ("http://127.0.0.1/x", {}, {})
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"type": "webhook", "url": "enc:v1:no-es-un-token"},
+        {"type": "webhook", "url": "enc:http://127.0.0.1/"},
+        {"type": "slack", "webhook_url": "enc:https://evil.example/"},
+    ],
+)
+def test_canales_no_aceptan_valores_que_parecen_cifrados(raw):
+    """Los validadores dejaban pasar sin comprobar cualquier valor "enc:..."."""
+    with pytest.raises(ValidationError):
+        parse_channels([raw])
+
+
+def test_secreto_con_aspecto_cifrado_se_cifra_igualmente():
+    stored = encrypt_channels(
+        parse_channels([{"type": "webhook", "url": "https://x.example/h", "secret": "enc:v1:mio"}]), BOX
+    )
+    assert stored[0]["secret"] != "enc:v1:mio"
+    channel = decrypt_channel(stored[0], BOX)
+    assert isinstance(channel, WebhookChannel) and channel.secret == "enc:v1:mio"
