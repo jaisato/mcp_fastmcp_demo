@@ -20,7 +20,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # pandoc -> DOCX; pango/harfbuzz -> WeasyPrint (PDF); curl -> HEALTHCHECK
 # upgrade: la imagen oficial se reconstruye con retraso respecto a las actualizaciones de seguridad
 # de Debian, y el job de Trivy falla ante cualquier CVE alta o crítica que ya tenga parche.
-RUN apt-get update \
+# OS_PATCH_DAY: los workflows pasan la fecha del día. Al cambiar, Buildx descarta la caché de esta
+# capa y vuelve a aplicar los parches; sin ella, la caché de GHA reutilizaba la capa de apt durante
+# semanas y el Trivy del nightly fallaba por CVE de curl que Debian ya había corregido (15-10-2026).
+ARG OS_PATCH_DAY=unset
+RUN echo "parches del SO: ${OS_PATCH_DAY}" \
+    && apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
         ca-certificates curl pandoc \

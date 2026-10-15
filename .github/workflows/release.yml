@@ -9,6 +9,8 @@ on:
   release:
     types:
       - published
+  # Reconstruir y publicar :main a mano (p. ej. cuando el nightly de Trivy avisa de parches nuevos).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -58,6 +60,10 @@ jobs:
             org.opencontainers.image.title=RepoPulse
             org.opencontainers.image.description=Informes automáticos de actividad de repositorios
 
+      - name: Fecha de parches del SO
+        id: os-patch
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
       - name: Construir y publicar
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -70,6 +76,7 @@ jobs:
           build-args: |
             VERSION=${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
             REVISION=${{ github.sha }}
+            OS_PATCH_DAY=${{ steps.os-patch.outputs.day }}
           provenance: mode=max
           sbom: true
           cache-from: type=gha
