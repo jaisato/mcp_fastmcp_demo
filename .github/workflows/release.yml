@@ -27,7 +27,9 @@ jobs:
     # versión (el tag que crea release-please con GITHUB_TOKEN no dispara workflows). Con tags manuales y
     # workflow_dispatch, release-please se omite y la imagen se publica igual; el evento release no la toca.
     needs: release-please
-    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    # Solo cuando hay algo que publicar: una release de release-please, un tag o el disparo manual.
+    # El push normal a main ya no reconstruye la imagen (repo privado: cada build cuesta minutos).
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref_type == 'tag' || needs.release-please.outputs.release_created == 'true'))) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
