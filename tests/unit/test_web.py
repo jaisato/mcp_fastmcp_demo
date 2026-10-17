@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import types
 
 import httpx
 import pytest
@@ -52,7 +53,13 @@ async def test_login_incorrecto_y_csrf(client, tokens):
     assert no_csrf.status_code == 403
 
 
-async def test_limite_de_intentos_de_login(client, tokens):
+async def test_limite_de_intentos_de_login(client, tokens, monkeypatch):
+    # El limitador cuenta por minuto de reloj (`int(time.time() // 60)`): si los once
+    # intentos cruzaran un cambio de minuto, el contador se reiniciaría y el test
+    # fallaría de forma intermitente (pasó en CI el 17-10). Reloj fijo durante el test.
+    import app.auth.ratelimit as ratelimit
+
+    monkeypatch.setattr(ratelimit, "time", types.SimpleNamespace(time=lambda: 1_000_000.0))
     page = await client.get("/login")
     token = _csrf(page.text)
     for _ in range(10):
