@@ -8,11 +8,10 @@ from typing import Annotated, Any, Literal
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
-from fastmcp.server.dependencies import get_access_token, get_http_request
 from pydantic import Field
 
-from app.auth.security import SYSTEM_PRINCIPAL, Principal
 from app.context import AppContext, get_context
+from app.mcp_servers.principal import require_scope
 from app.rendering.render import render_markdown
 from app.reports.models import ReportKind, report_from_dict
 from app.services import reports as report_service
@@ -38,31 +37,6 @@ Repo = Annotated[
 ]
 WRITE = {"readOnlyHint": False, "idempotentHint": False, "openWorldHint": True}
 READ = {"readOnlyHint": True, "idempotentHint": True, "openWorldHint": False}
-
-
-def current_principal() -> Principal:
-    """Identidad de la llamada: la API key del token Bearer, o el sistema en stdio (local)."""
-    try:
-        get_http_request()
-    except RuntimeError:
-        return SYSTEM_PRINCIPAL
-    token = get_access_token()
-    if token is None:
-        raise ToolError("No autenticado")
-    claims = token.claims or {}
-    return Principal(
-        user_id=uuid.UUID(claims["user_id"]) if claims.get("user_id") else None,
-        email=str(claims.get("email", "")),
-        role=str(claims.get("role", "viewer")),
-        scopes=frozenset(token.scopes),
-        api_key_id=uuid.UUID(claims["api_key_id"]) if claims.get("api_key_id") else None,
-        via="mcp",
-    )
-
-
-def _require(principal: Principal, scope: str) -> None:
-    if not principal.can(scope):
-        raise ToolError(f"La API key no tiene el scope '{scope}'")
 
 
 async def _payload(ctx: AppContext, run: Any) -> dict[str, Any]:
@@ -92,8 +66,7 @@ async def _payload(ctx: AppContext, run: Any) -> dict[str, Any]:
 async def _generate(
     kind: ReportKind, params: dict[str, Any], formats: Sequence[str], wait_seconds: int
 ) -> dict[str, Any]:
-    principal = current_principal()
-    _require(principal, "write")
+    principal = require_scope("write")
     ctx = get_context()
     try:
         async with ctx.sessionmaker() as session:
@@ -155,7 +128,7 @@ async def generate_repo_health(
 @mcp.tool(annotations=READ)
 async def get_status(run_id: str, wait_seconds: WaitSeconds = 0) -> dict[str, Any]:
     """Estado, resumen y enlaces de descarga de un informe."""
-    _require(current_principal(), "read")
+    require_scope("read")
     ctx = get_context()
     try:
         rid = uuid.UUID(run_id)
@@ -174,7 +147,7 @@ async def list_recent(
     kind: Literal["release_notes", "weekly_activity", "repo_health"] | None = None,
 ) -> list[dict[str, Any]]:
     """Lista los informes más recientes."""
-    _require(current_principal(), "read")
+    require_scope("read")
     ctx = get_context()
     async with ctx.sessionmaker() as session:
         runs, _ = await report_service.list_runs(session, limit=limit, kind=kind)
@@ -195,7 +168,7 @@ REPORT_RESOURCE_URI = "repopulse://reports/{run_id}"
 
 async def report_markdown(run_id: str) -> str:
     """Contenido completo de un informe en Markdown."""
-    _require(current_principal(), "read")
+    require_scope("read")
     ctx = get_context()
     try:
         async with ctx.sessionmaker() as session:

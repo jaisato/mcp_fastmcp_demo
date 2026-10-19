@@ -14,6 +14,7 @@ from app.context import get_context, has_context
 from app.github.cache import MemoryETagCache
 from app.github.client import GitHubClient, GitHubError, parse_dt
 from app.github.validation import InvalidRepositoryRef, check_repo
+from app.mcp_servers.principal import require_scope
 
 mcp = FastMCP(
     "github-api-fastmcp",
@@ -66,6 +67,7 @@ async def repo_latest_commits(owner: str, repo: str, limit: Limit = 5) -> list[d
 @mcp.tool(annotations=READ_ONLY)
 async def search_repositories(query: str, limit: Limit = 5) -> list[dict[str, Any]]:
     """Search public GitHub repositories ordered by stars."""
+    require_scope("read")
     items = await _call(_github().search_repositories(query, limit=limit))
     return [summarize_search_item(x) for x in items]
 
@@ -138,6 +140,9 @@ async def compare_refs(owner: str, repo: str, base: str, head: str) -> dict[str,
 
 
 def _check(owner: str, repo: str) -> tuple[str, str]:
+    # Todas las tools con owner/repo pasan por aquí: exige el scope 'read' (en HTTP; en stdio
+    # la identidad es la del sistema). Sin esto bastaba una API key con solo 'mcp'.
+    require_scope("read")
     try:
         return check_repo(owner, repo)
     except InvalidRepositoryRef as exc:

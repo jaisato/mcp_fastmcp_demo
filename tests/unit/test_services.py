@@ -75,6 +75,56 @@ async def test_error_inesperado_se_registra(ctx, fake_github, monkeypatch):
     assert final.error == "Error interno: KeyError"
 
 
+async def test_fallo_de_bd_a_mitad_no_deja_la_ejecucion_en_running(ctx, fake_github, monkeypatch):
+    """Un error de la BD deja la sesión en estado 'rollback pendiente': el fallo debe registrarse igual."""
+    from app.db.models import ReportArtifact
+
+    run = await _create(ctx, kind="repo_health", params={"repository": FULL}, formats=["markdown"])
+
+    async def broken_store(ctx, session, run, artifacts):
+        # Dos artefactos con el mismo (run_id, format): el flush falla por la restricción única.
+        for _ in range(2):
+            session.add(
+                ReportArtifact(
+                    run_id=run.id, format="markdown", object_key="k", bytes=0, mime="m", sha256="0"
+                )
+            )
+        await session.flush()
+
+    monkeypatch.setattr(report_service, "_store_artifacts", broken_store)
+    final = await report_service.execute_run(ctx, run.id)
+    assert final.status == "failed"
+    assert final.error.startswith("Error interno:")
+    async with ctx.sessionmaker() as session:
+        assert (await report_service.get_run(session, run.id)).status == "failed"
+
+
+async def test_fallo_de_almacenamiento_a_mitad_no_guarda_artefactos_parciales(ctx, fake_github, monkeypatch):
+    from app.storage.base import StorageError
+
+    run = await _create(ctx, kind="repo_health", params={"repository": FULL}, formats=["markdown", "html"])
+    real_put = ctx.storage.put
+    calls = []
+
+    async def flaky_put(key, data, content_type):
+        calls.append(key)
+        if len(calls) == 2:
+            raise StorageError("S3 caído")
+        await real_put(key, data, content_type)
+
+    monkeypatch.setattr(ctx.storage, "put", flaky_put)
+    with pytest.raises(report_service.TransientReportError):
+        await report_service.execute_run(ctx, run.id)
+    async with ctx.sessionmaker() as session:
+        stored = await report_service.get_run(session, run.id)
+        assert stored.status == "queued"
+        assert stored.artifacts == []
+    monkeypatch.setattr(ctx.storage, "put", real_put)
+    done = await report_service.execute_run(ctx, run.id)
+    assert done.status == "succeeded"
+    assert sorted(a.format for a in done.artifacts) == ["html", "markdown"]
+
+
 async def test_politica_de_llm(ctx, fake_github):
     fake_github.repos["octo/privado"] = {
         **fake_github.repos[FULL],

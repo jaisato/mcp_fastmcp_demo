@@ -175,3 +175,38 @@ async def test_tools_de_escritura_exigen_scope_write(client, tokens, ctx, scope_
     result = _rpc_result(call)["result"]
     assert result["isError"] is True
     assert "write" in result["content"][0]["text"]
+
+
+async def test_tools_de_github_y_docs_exigen_scope(client, tokens, ctx, fake_github):
+    """Una API key con solo 'mcp' pasa el verificador del endpoint pero no puede usar las tools."""
+    from app.services import users
+
+    async with ctx.sessionmaker() as session:
+        editor = await users.get_user_by_email(session, "editor@example.com")
+        _, only_mcp = await users.create_api_key(session, user=editor, name="solo-mcp", scopes=["mcp"])
+        _, read_mcp = await users.create_api_key(session, user=editor, name="mcp-r", scopes=["read", "mcp"])
+        await session.commit()
+
+    async def call(token: str, name: str, arguments: dict) -> dict:
+        resp = await client.post(
+            "/mcp",
+            json={
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": name, "arguments": arguments},
+            },
+            headers={**MCP_HEADERS, **auth(token)},
+        )  # fmt: skip
+        return _rpc_result(resp)["result"]
+
+    repo = {"owner": "octo", "repo": "demo"}
+    for name, args in [("github_repo_summary", repo), ("github_search_repositories", {"query": "demo"})]:
+        denied = await call(only_mcp.token, name, args)
+        assert denied["isError"] is True
+        assert "'read'" in denied["content"][0]["text"]
+        assert (await call(read_mcp.token, name, args))["isError"] is False
+
+    convert = {"text": "# Hola", "output_format": "markdown"}
+    denied = await call(read_mcp.token, "docs_convert_document_tool", convert)
+    assert denied["isError"] is True
+    assert "'write'" in denied["content"][0]["text"]
+    assert (await call(tokens.editor, "docs_convert_document_tool", convert))["isError"] is False
