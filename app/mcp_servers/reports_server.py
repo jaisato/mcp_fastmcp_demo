@@ -11,7 +11,7 @@ from fastmcp.exceptions import ToolError
 from pydantic import Field
 
 from app.context import AppContext, get_context
-from app.mcp_servers.principal import require_scope
+from app.mcp_servers.auth import require_scope
 from app.rendering.render import render_markdown
 from app.reports.models import ReportKind, report_from_dict
 from app.services import reports as report_service

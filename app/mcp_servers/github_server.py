@@ -14,7 +14,7 @@ from app.context import get_context, has_context
 from app.github.cache import MemoryETagCache
 from app.github.client import GitHubClient, GitHubError, parse_dt
 from app.github.validation import InvalidRepositoryRef, check_repo
-from app.mcp_servers.principal import require_scope
+from app.mcp_servers.auth import require_scope
 
 mcp = FastMCP(
     "github-api-fastmcp",
@@ -40,6 +40,14 @@ def _github() -> GitHubClient:
 
 
 async def _call(coro: Any) -> Any:
+    # Por /mcp, el scope "mcp" solo abre el endpoint: leer de GitHub (con el token y
+    # el cupo de la instancia) exige además "read", como en la API REST y como ya
+    # hacían las tools de informes. En stdio el principal es el sistema.
+    try:
+        require_scope("read")
+    except ToolError:
+        coro.close()  # la petición a GitHub no llega a hacerse
+        raise
     try:
         return await coro
     except (InvalidRepositoryRef, GitHubError) as exc:

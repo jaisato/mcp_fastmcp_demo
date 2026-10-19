@@ -12,7 +12,7 @@ from pydantic import Field
 from app.common.document_converter import convert_document
 from app.config import get_settings
 from app.context import get_context, has_context
-from app.mcp_servers.principal import require_scope
+from app.mcp_servers.auth import require_scope
 from app.rendering.render import RenderError
 
 mcp = FastMCP(
@@ -29,7 +29,8 @@ def convert_document_tool(
     input_b64: Annotated[str | None, Field(description="Contenido en base64 (alternativa a text)")] = None,
 ) -> str:
     """Convert Markdown/HTML/text to markdown, HTML, DOCX or PDF. Returns output metadata as JSON."""
-    # Escribe un fichero en el servidor: mismo scope que POST /documents/convert (legacy).
+    # Escribe un fichero en el servidor y gasta CPU en WeasyPrint/pandoc: por /mcp
+    # exige "write", igual que POST /documents/convert. En stdio el principal es el sistema.
     require_scope("write")
     settings = get_context().settings if has_context() else get_settings()
     try:

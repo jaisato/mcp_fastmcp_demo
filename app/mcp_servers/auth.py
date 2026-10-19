@@ -31,7 +31,7 @@ def current_principal() -> Principal:
 
 
 def require_scope(scope: str) -> Principal:
-    """Principal actual si tiene ``scope``; si no, ToolError."""
+    """El principal actual, si tiene ``scope``; si no, un error de tool legible."""
     principal = current_principal()
     if not principal.can(scope):
         raise ToolError(f"La API key no tiene el scope '{scope}'")
