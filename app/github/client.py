@@ -78,6 +78,7 @@ class GitHubClient:
         user_agent: str = "repopulse",
     ) -> None:
         self.base_url = base_url.rstrip("/")
+        self._scheme = urlsplit(self.base_url).scheme
         self._host = urlsplit(self.base_url).netloc
         self._cache = cache
         self._max_retries = max_retries
@@ -105,7 +106,10 @@ class GitHubClient:
 
     # ------------------------------------------------------------------ core
     def _check_same_host(self, url: str) -> None:
-        if url.startswith(("http://", "https://")) and urlsplit(url).netloc != self._host:
+        # También el esquema: un Link 'http://api.github.com/...' mandaría el token en claro.
+        if url.startswith(("http://", "https://")) and (
+            urlsplit(url).netloc != self._host or urlsplit(url).scheme != self._scheme
+        ):
             raise GitHubError(0, f"URL fuera del host de la API: {url}")
 
     async def _request(
@@ -386,9 +390,9 @@ class GitHubClient:
     ) -> dict[str, Any]:
         release = await self.get_release_by_tag(owner, repo, tag)
         upload_url = str(release.get("upload_url", "")).split("{", 1)[0]
-        host = urlsplit(upload_url).netloc
+        parts = urlsplit(upload_url)
         allowed_hosts = {self._host, "uploads.github.com", self._host.replace("api.", "uploads.", 1)}
-        if not upload_url or host not in allowed_hosts:
+        if not upload_url or parts.netloc not in allowed_hosts or parts.scheme != self._scheme:
             raise GitHubError(0, f"upload_url inesperada: {upload_url!r}")
         resp = await self._request(
             "POST",

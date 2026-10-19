@@ -175,3 +175,52 @@ async def test_tools_de_escritura_exigen_scope_write(client, tokens, ctx, scope_
     result = _rpc_result(call)["result"]
     assert result["isError"] is True
     assert "write" in result["content"][0]["text"]
+
+
+async def _mcp_key(ctx, scopes: list[str]) -> str:
+    from app.services import users
+
+    async with ctx.sessionmaker() as session:
+        editor = await users.get_user_by_email(session, "editor@example.com")
+        _, key = await users.create_api_key(session, user=editor, name="-".join(scopes), scopes=scopes)
+        await session.commit()
+    return key.token
+
+
+async def _call_tool(client, token: str, name: str, arguments: dict) -> dict:
+    call = await client.post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": name, "arguments": arguments},
+        },
+        headers={**MCP_HEADERS, **auth(token)},
+    )
+    return _rpc_result(call)["result"]
+
+
+async def test_conversor_por_mcp_exige_scope_write(client, ctx, tokens):
+    """POST /documents/convert exige "write"; la misma tool por /mcp solo pedía "mcp"."""
+    for scopes in (["mcp"], ["read", "mcp"]):
+        result = await _call_tool(
+            client, await _mcp_key(ctx, scopes), "docs_convert_document_tool",
+            {"text": "# Hola", "output_format": "markdown"},
+        )  # fmt: skip
+        assert result["isError"] is True, scopes
+        assert "write" in result["content"][0]["text"]
+
+    ok = await _call_tool(
+        client, await _mcp_key(ctx, ["write", "mcp"]), "docs_convert_document_tool",
+        {"text": "# Hola", "output_format": "markdown"},
+    )  # fmt: skip
+    assert ok["isError"] is False, ok
+
+
+async def test_tools_de_github_por_mcp_exigen_scope_read(client, ctx, tokens, fake_github):
+    result = await _call_tool(
+        client, await _mcp_key(ctx, ["mcp"]), "github_repo_summary", {"owner": "octo", "repo": "demo"}
+    )
+    assert result["isError"] is True
+    assert "read" in result["content"][0]["text"]

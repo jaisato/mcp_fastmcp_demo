@@ -82,10 +82,12 @@ En stdio se actúa con identidad de sistema. Úsalo solo en local.
 | Tool | `reports_generate_weekly_activity(repositories, since?, until?, formats, wait_seconds)` | write |
 | Tool | `reports_generate_repo_health(repository, formats, wait_seconds)` | write |
 | Tool | `reports_get_status(run_id, wait_seconds)`, `reports_list_recent(limit, kind?)` | read |
-| Tool | `github_repo_summary`, `github_repo_latest_commits`, `github_search_repositories`, `github_list_releases`, `github_list_pull_requests`, `github_compare_refs` | mcp |
-| Tool | `docs_convert_document_tool(text, source_format, output_format)` | mcp |
+| Tool | `github_repo_summary`, `github_repo_latest_commits`, `github_search_repositories`, `github_list_releases`, `github_list_pull_requests`, `github_compare_refs` | read |
+| Tool | `docs_convert_document_tool(text, source_format, output_format)` | write |
 | Recurso | `repopulse://reports/{run_id}`: informe completo en Markdown | read |
 | Prompt | `reports_weekly_status_prompt(repositories)`, `reports_release_announcement_prompt(repository, tag)` | — |
+
+Por HTTP, `mcp` es siempre necesario para abrir el endpoint; la columna indica el scope que exige además cada tool (el mismo que su equivalente REST).
 
 Las tools de generación devuelven `run_id`, `status`, `summary`, `downloads` (URLs firmadas), `resource_uri` y `panel_url`. Si el informe tarda más que `wait_seconds`, consulta después con `reports_get_status`.
 
