@@ -74,6 +74,13 @@ def convert_document(
     output_format = (output_format or "").lower()
     if output_format not in SUPPORTED_OUTPUTS:
         raise ValueError("output_format must be markdown, html, docx or pdf")
+    # Cota previa sin decodificar: base64 ocupa 4/3 del original y un carácter
+    # UTF-8 al menos un byte, así que una entrada más larga que esto ya supera el
+    # máximo. Antes se decodificaba (y se copiaba a UTF-8) entera para medirla.
+    if (input_b64 and len(input_b64) > (max_input_bytes + 2) // 3 * 4 + 4) or (
+        not input_b64 and text and len(text) > max_input_bytes
+    ):
+        raise InputTooLarge(f"La entrada supera el máximo de {max_input_bytes} bytes")
     raw = _read_input(text, input_b64)
     if len(raw.encode("utf-8")) > max_input_bytes:
         raise InputTooLarge(f"La entrada supera el máximo de {max_input_bytes} bytes")

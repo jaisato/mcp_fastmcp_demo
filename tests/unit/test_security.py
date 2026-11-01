@@ -60,3 +60,20 @@ def test_settings_de_produccion_inseguros():
     assert Settings(redis_url="").redis_url is None
     explicit = Settings(fernet_key=SecretStr("A" * 43 + "="))
     assert explicit.fernet_key_bytes() == b"A" * 43 + b"="
+
+
+async def test_memory_rate_limiter_drops_closed_windows(time_machine):
+    from app.auth.ratelimit import MemoryRateLimiter
+
+    time_machine.move_to("2026-10-01T10:00:05Z", tick=False)
+    limiter = MemoryRateLimiter(2)
+    for n in range(50):
+        assert (await limiter.hit(f"login:10.0.0.{n}")).allowed
+    assert (await limiter.hit("login:10.0.0.1")).allowed
+    assert not (await limiter.hit("login:10.0.0.1")).allowed
+
+    # Ventana siguiente: el contador se reinicia y las 50 IPs del minuto
+    # anterior desaparecen en vez de acumularse para siempre.
+    time_machine.move_to("2026-10-01T10:01:05Z", tick=False)
+    assert (await limiter.hit("login:10.0.0.1")).allowed
+    assert set(limiter._windows) == {"login:10.0.0.1"}
