@@ -114,6 +114,25 @@ def test_convert_document_formatos_y_limites(tmp_path):
         document_converter.convert_document(None, "md", "html", str(tmp_path), input_b64="%%%")
     with pytest.raises(ValueError, match="output_format"):
         document_converter.convert_document("x", "md", "rtf", str(tmp_path))
+
+
+def test_convert_document_rechaza_base64_enorme_sin_decodificarlo(tmp_path, monkeypatch):
+    def never(*_args, **_kwargs):
+        raise AssertionError("no debe decodificarse una entrada que ya supera el máximo")
+
+    monkeypatch.setattr(document_converter.base64, "b64decode", never)
+    oversized = base64.b64encode(b"x" * 1000).decode()
+    with pytest.raises(document_converter.InputTooLarge):
+        document_converter.convert_document(
+            None, "md", "html", str(tmp_path), input_b64=oversized, max_input_bytes=100
+        )
+    monkeypatch.undo()
+    # En el límite exacto se sigue aceptando (la cota previa no es más estricta que la real).
+    exact = base64.b64encode(b"x" * 100).decode()
+    result = document_converter.convert_document(
+        None, "md", "markdown", str(tmp_path), input_b64=exact, max_input_bytes=100
+    )
+    assert Path(result["path"]).read_text().startswith("x" * 100)
     assert document_converter.normalize_to_markdown("x", "rst") == "x"
     assert document_converter._html_to_text("<p>a</p><p>b</p>") == "a\nb"
     assert document_converter._title_of("sin título") == "Documento convertido"
