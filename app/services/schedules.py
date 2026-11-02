@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from croniter import croniter
+from croniter import CroniterBadDateError, croniter
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,7 +36,15 @@ def next_runs(cron: str, tz: str, after: datetime, count: int = 1) -> list[datet
     if not croniter.is_valid(cron) or len(cron.split()) != 5:
         raise ValidationFailed(f"Expresión cron no válida (5 campos): {cron!r}")
     itr = croniter(cron, after.astimezone(zone))
-    return [itr.get_next(datetime).astimezone(UTC) for _ in range(count)]
+    try:
+        return [itr.get_next(datetime).astimezone(UTC) for _ in range(count)]
+    except CroniterBadDateError as exc:
+        # is_valid() solo mira la sintaxis: "0 0 31 2 *" (31 de febrero) la pasa, pero croniter no
+        # encuentra ninguna fecha en su ventana de búsqueda (50 años) y lanza CroniterBadDateError,
+        # que salía como 500 en el alta, la edición y las vistas previas de la API y del panel.
+        raise ValidationFailed(
+            f"La expresión cron no coincide con ninguna fecha posible (p. ej. 31 de febrero): {cron!r}"
+        ) from exc
 
 
 def validate_cron(cron: str, tz: str) -> None:
