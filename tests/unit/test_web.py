@@ -132,6 +132,9 @@ async def test_programaciones_desde_el_panel(client, editor, fake_github):
     assert "Próximas" in preview.text
     bad_preview = await client.get("/schedules/preview", params={"cron": "x"})
     assert "no válida" in bad_preview.text
+    impossible = await client.get("/schedules/preview", params={"cron": "0 0 31 2 *"})
+    assert impossible.status_code == 200
+    assert "ninguna fecha posible" in impossible.text
     resp = await client.post(
         "/schedules",
         data={
