@@ -169,6 +169,13 @@ async def summarize(
     text = sanitize_output(result.text)
     if budget is not None:
         await budget.consume(result.input_tokens + result.output_tokens)
+    if result.incomplete:
+        # La llamada se facturó (por eso se descuenta arriba), pero el texto no
+        # vale como resumen: ni se publica ni se guarda en caché.
+        log.warning("llm_summary_incomplete", provider=provider.name, reason=result.incomplete)
+        return SummaryOutcome(
+            text=fallback, source="deterministic", error=f"Respuesta del LLM {result.incomplete}"
+        )
     if not text:
         return SummaryOutcome(text=fallback, source="deterministic", error="Respuesta vacía del LLM")
     if store is not None:

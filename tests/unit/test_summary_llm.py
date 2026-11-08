@@ -92,6 +92,33 @@ async def test_summarize_fallbacks(reports):
     assert empty.source == "deterministic"
 
 
+class _Truncated:
+    name, model = "trunc", "t-1"
+
+    async def complete(self, **_):
+        return LLMResult(
+            text="- Primera viñeta completa\n- Segunda viñeta cor",
+            model="t-1",
+            input_tokens=40,
+            output_tokens=700,
+            incomplete="cortada por el límite de tokens (max_tokens)",
+        )
+
+
+async def test_summarize_no_publica_una_respuesta_cortada(reports):
+    notes = reports[0]
+    store = MemoryStore()
+    budget = TokenBudget(store, daily_limit=10_000)
+    outcome = await summarize(notes, provider=_Truncated(), allow_llm=True, store=store, budget=budget)
+    assert outcome.source == "deterministic"
+    assert outcome.text == deterministic_summary(notes)
+    assert "max_tokens" in (outcome.error or "")
+    # La llamada se facturó: cuenta para el presupuesto, pero no queda en caché.
+    assert await budget.remaining() == 10_000 - 740
+    again = await summarize(notes, provider=_Truncated(), allow_llm=True, store=store, budget=budget)
+    assert again.source == "deterministic"
+
+
 def _mock_client(handler):
     import httpx2
 
@@ -172,6 +199,54 @@ async def test_anthropic_provider_sin_red():
     provider = AnthropicProvider(api_key="k", model="claude-test", http_client=_mock_client(handler))
     result = await provider.complete(system="s", user="u", max_tokens=9)
     assert (result.text, result.input_tokens) == ("- resumen", 7)
+
+
+@pytest.mark.parametrize(
+    ("stop_reason", "incomplete"),
+    [("end_turn", None), ("max_tokens", "max_tokens"), ("refusal", "refusal")],
+)
+async def test_anthropic_provider_marca_respuestas_incompletas(stop_reason, incomplete):
+    import httpx2
+
+    def handler(request):
+        return httpx2.Response(
+            200,
+            json={
+                "id": "msg", "type": "message", "role": "assistant", "model": "claude-test",
+                "content": [
+                    {"type": "thinking", "thinking": "", "signature": "sig"},
+                    {"type": "text", "text": "- resumen"},
+                ],
+                "stop_reason": stop_reason, "usage": {"input_tokens": 7, "output_tokens": 9},
+            },
+        )  # fmt: skip
+
+    provider = AnthropicProvider(api_key="k", model="claude-test", http_client=_mock_client(handler))
+    result = await provider.complete(system="s", user="u", max_tokens=9)
+    # El bloque de thinking no se mezcla con el texto.
+    assert result.text == "- resumen"
+    if incomplete is None:
+        assert result.incomplete is None
+    else:
+        assert incomplete in (result.incomplete or "")
+
+
+async def test_openai_provider_marca_respuestas_cortadas():
+    import httpx2
+
+    def handler(request):
+        return httpx2.Response(
+            200,
+            json={
+                "id": "x", "object": "chat.completion", "created": 1, "model": "gpt-test",
+                "choices": [{"index": 0, "finish_reason": "length", "message": {"role": "assistant", "content": "- a med"}}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+            },
+        )  # fmt: skip
+
+    provider = OpenAIProvider(api_key="k", model="gpt-test", http_client=_mock_client(handler))
+    result = await provider.complete(system="s", user="u", max_tokens=5)
+    assert "length" in (result.incomplete or "")
 
 
 async def test_anthropic_provider_error():
