@@ -11,6 +11,20 @@ from typing import Any
 
 from app.llm.base import LLMError, LLMResult
 
+# Finales de respuesta que dejan un texto inservible como resumen. Un resumen
+# cortado a media viñeta (el pensamiento de los modelos que piensan por defecto
+# también cuenta para max_tokens) o la negativa del modelo se publicaban como si
+# fueran el resumen; con esto se usa el resumen determinista.
+_ANTHROPIC_INCOMPLETE = {
+    "max_tokens": "cortada por el límite de tokens (max_tokens)",
+    "model_context_window_exceeded": "cortada por la ventana de contexto",
+    "refusal": "rechazada por el modelo (refusal)",
+}
+_OPENAI_INCOMPLETE = {
+    "length": "cortada por el límite de tokens (length)",
+    "content_filter": "bloqueada por el filtro de contenido (content_filter)",
+}
+
 
 class FakeProvider:
     """Determinista y sin red: para tests, desarrollo offline y demos."""
@@ -80,6 +94,7 @@ class OpenAIProvider:
             model=resp.model or self.model,
             input_tokens=getattr(usage, "prompt_tokens", 0) or 0,
             output_tokens=getattr(usage, "completion_tokens", 0) or 0,
+            incomplete=_OPENAI_INCOMPLETE.get(getattr(choice, "finish_reason", None) or ""),
         )
 
 
@@ -131,10 +146,13 @@ class AnthropicProvider:
             )
         except Exception as exc:
             raise LLMError(f"{self.name}: {exc}") from exc
-        text = "".join(getattr(block, "text", "") for block in resp.content)
+        # Solo los bloques de texto: con los modelos que piensan por defecto la
+        # respuesta puede empezar por bloques "thinking".
+        text = "".join(block.text for block in resp.content if getattr(block, "type", None) == "text")
         return LLMResult(
             text=text,
             model=resp.model or self.model,
             input_tokens=resp.usage.input_tokens if resp.usage else 0,
             output_tokens=resp.usage.output_tokens if resp.usage else 0,
+            incomplete=_ANTHROPIC_INCOMPLETE.get(resp.stop_reason or ""),
         )

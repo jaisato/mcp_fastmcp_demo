@@ -12,6 +12,10 @@ class LLMResult:
     model: str
     input_tokens: int = 0
     output_tokens: int = 0
+    # Por qué la respuesta no sirve aunque la llamada funcionó (y se facturó):
+    # cortada por el límite de tokens o rechazada por el modelo. None si terminó
+    # con normalidad.
+    incomplete: str | None = None
 
 
 class LLMError(RuntimeError):
