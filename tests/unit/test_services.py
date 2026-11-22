@@ -145,6 +145,13 @@ async def test_politica_de_llm(ctx, fake_github):
             await repositories.delete_repository(session, uuid.uuid4(), actor="t")
 
 
+async def test_politica_de_llm_sin_campo_private_no_permite(ctx, fake_github):
+    """Sin un "private": false explícito no se asume que el repo sea público."""
+    fake_github.repos["octo/raro"] = {"full_name": "octo/raro", "default_branch": "main"}
+    async with ctx.sessionmaker() as session:
+        assert not await repositories.llm_allowed_for(session, ctx.github, ["octo/raro"])
+
+
 def test_next_runs_en_zona_horaria():
     after = datetime(2026, 3, 27, 12, 0, tzinfo=UTC)  # antes del cambio de hora en Madrid
     runs = schedules.next_runs("0 8 * * 1", "Europe/Madrid", after, count=2)

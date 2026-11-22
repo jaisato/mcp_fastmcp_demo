@@ -96,6 +96,9 @@ async def llm_allowed_for(session: AsyncSession, gh: GitHubClient, full_names: l
             continue
         owner, name = parse_full_name(full_name)
         data = await gh.get_repo(owner, name)
-        if data.get("private"):
+        # Solo un "private": false explícito cuenta como público. Una respuesta sin el campo
+        # (como el cuerpo de una redirección que se tomó por el repositorio) no debe abrir la
+        # puerta a mandar un repo privado al LLM.
+        if data.get("private") is not False:
             return False
     return True
