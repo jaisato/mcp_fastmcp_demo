@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Repository
@@ -43,6 +44,10 @@ async def create_repository(
         canonical = str(data.get("full_name") or canonical)
         owner, name = parse_full_name(canonical)
         default_branch = data.get("default_branch")
+        # Con un repo renombrado GitHub devuelve el nombre nuevo, que puede estar ya registrado
+        # aunque el pedido no lo estuviera: antes acababa en IntegrityError (500) en el flush.
+        if await get_by_full_name(session, canonical):
+            raise ConflictError(f"{canonical} ya está registrado")
     repo = Repository(
         owner=owner,
         name=name,
@@ -51,7 +56,11 @@ async def create_repository(
         llm_allowed=llm_allowed,
     )
     session.add(repo)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError as exc:  # dos altas simultáneas del mismo repo
+        await session.rollback()
+        raise ConflictError(f"{canonical} ya está registrado") from exc
     audit(session, actor=actor, action="repository.create", entity="repository", entity_id=repo.id)
     return repo
 

@@ -297,3 +297,30 @@ async def test_entregas_con_reintentos(ctx, fake_github):
 async def test_entregas_de_run_no_terminado(ctx):
     run = await _create(ctx, kind="repo_health", params={"repository": FULL}, formats=["pdf"])
     assert await deliveries.deliver_run(ctx, run.id) == []
+
+
+async def test_alta_de_un_nombre_antiguo_de_un_repo_ya_registrado_es_conflicto(ctx, fake_github):
+    """GitHub devuelve el nombre canónico (redirección de un repo renombrado): era un IntegrityError (500)."""
+    from app.services.errors import ConflictError
+
+    fake_github.repos["octo/viejo"] = {**fake_github.repos[FULL]}  # full_name == "octo/demo"
+    async with ctx.sessionmaker() as session:
+        await repositories.create_repository(session, ctx.github, full_name=FULL, actor="t")
+        await session.commit()
+        with pytest.raises(ConflictError, match="ya está registrado"):
+            await repositories.create_repository(session, ctx.github, full_name="octo/viejo", actor="t")
+
+
+async def test_alta_simultanea_del_mismo_repo_es_conflicto(ctx, monkeypatch):
+    """Si otra petición inserta el repo entre la comprobación y el flush: 409, no IntegrityError."""
+    from app.services.errors import ConflictError
+
+    async def nunca_registrado(session, full_name):
+        return None
+
+    async with ctx.sessionmaker() as session:
+        await repositories.create_repository(session, ctx.github, full_name=FULL, actor="t", verify=False)
+        await session.commit()
+        monkeypatch.setattr(repositories, "get_by_full_name", nunca_registrado)
+        with pytest.raises(ConflictError, match="ya está registrado"):
+            await repositories.create_repository(session, ctx.github, full_name=FULL, actor="t", verify=False)
