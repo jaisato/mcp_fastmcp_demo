@@ -132,6 +132,16 @@ async def test_release_notes_por_defecto_usa_la_release_anterior(client, tokens,
     assert "v1.0.0" in run["title"]
 
 
+async def test_semanal_con_demasiados_repos_da_422_sin_llamar_a_github(client, tokens, ctx, fake_github):
+    repos = [f"octo/repo{n}" for n in range(ctx.settings.report_max_repos + 1)]
+    resp = await client.post(
+        "/api/v1/reports/weekly-activity", json={"repositories": repos}, headers=auth(tokens.editor)
+    )
+    assert resp.status_code == 422, resp.text
+    assert "Máximo" in resp.json()["detail"]
+    assert fake_github.calls == []
+
+
 async def test_rate_limit_por_api_key(client, tokens, ctx):
     ctx.rate_limiter._limit = 2  # type: ignore[attr-defined]
     codes = [(await client.get("/api/v1/me", headers=auth(tokens.viewer))).status_code for _ in range(3)]

@@ -145,6 +145,48 @@ async def test_politica_de_llm(ctx, fake_github):
             await repositories.delete_repository(session, uuid.uuid4(), actor="t")
 
 
+async def test_cotas_del_semanal_antes_de_gastar_cupo_de_github(ctx, fake_github):
+    """llm_allowed_for hace un GET por repo no registrado: las cotas tienen que ir antes."""
+    repos = [f"octo/repo{n}" for n in range(ctx.settings.report_max_repos + 1)]
+    for name in repos:  # repos reales: el código anterior los pedía todos antes de fallar
+        fake_github.repos[name] = {**fake_github.repos[FULL], "full_name": name}
+    with pytest.raises(ValidationFailed, match="Máximo"):
+        await _create(ctx, kind="weekly_activity", params={"repositories": repos}, formats=["markdown"])
+    with pytest.raises(ValidationFailed, match="ventana"):
+        await _create(
+            ctx, kind="weekly_activity", params={"repositories": [FULL], "since": "2000-01-01"}, formats=None
+        )
+    # Lo que ya estaba en la cola (el scheduler no pasa por create_run) falla sin tocar GitHub.
+    async with ctx.sessionmaker() as session:
+        queued = ReportRun(
+            kind="weekly_activity", params={"repositories": repos}, formats=["markdown"],
+            status="queued", requested_by="t",
+        )  # fmt: skip
+        session.add(queued)
+        await session.commit()
+    done = await report_service.execute_run(ctx, queued.id)
+    assert done.status == "failed"
+    assert "Máximo" in (done.error or "")
+    assert fake_github.calls == []
+
+
+async def test_programaciones_respetan_las_cotas(ctx):
+    limits = report_service.limits_for(ctx.settings)
+    too_many = {"repositories": [f"octo/repo{n}" for n in range(limits.max_repos + 1)]}
+    common = {"name": "Semanal", "kind": "weekly_activity", "cron": "0 8 * * 1", "actor": "t"}
+    async with ctx.sessionmaker() as session:
+        with pytest.raises(ValidationFailed, match="Máximo"):
+            await schedules.create_schedule(session, ctx.secret_box, params=too_many, limits=limits, **common)
+        schedule = await schedules.create_schedule(
+            session, ctx.secret_box, params={"repositories": [FULL]}, limits=limits, **common
+        )
+        with pytest.raises(ValidationFailed, match="Máximo"):
+            await schedules.update_schedule(
+                session, ctx.secret_box, schedule.id, actor="t", limits=limits, params=too_many
+            )
+        assert schedule.params["repositories"] == [FULL]
+
+
 async def test_politica_de_llm_sin_campo_private_no_permite(ctx, fake_github):
     """Sin un "private": false explícito no se asume que el repo sea público."""
     fake_github.repos["octo/raro"] = {"full_name": "octo/raro", "default_branch": "main"}

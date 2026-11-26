@@ -279,14 +279,20 @@ async def _collect_repo_activity(
     )
 
 
+def check_weekly_limits(params: WeeklyActivityParams, today: date, limits: Limits) -> tuple[date, date]:
+    """Cotas del informe semanal que se comprueban sin llamar a GitHub; devuelve la ventana."""
+    if len(params.repositories) > limits.max_repos:
+        raise ReportInputError(f"Máximo {limits.max_repos} repositorios por informe.")
+    since, until = params.window(today)
+    if (until - since).days + 1 > limits.max_days:
+        raise ReportInputError(f"La ventana máxima es de {limits.max_days} días.")
+    return since, until
+
+
 async def collect_weekly_activity(
     gh: GitHubClient, params: WeeklyActivityParams, *, now: datetime, limits: Limits
 ) -> WeeklyActivityReport:
-    if len(params.repositories) > limits.max_repos:
-        raise ReportInputError(f"Máximo {limits.max_repos} repositorios por informe.")
-    since, until = params.window(now.date())
-    if (until - since).days + 1 > limits.max_days:
-        raise ReportInputError(f"La ventana máxima es de {limits.max_days} días.")
+    since, until = check_weekly_limits(params, now.date(), limits)
     start, end = day_bounds(since, until)
     semaphore = asyncio.Semaphore(3)
 

@@ -442,6 +442,7 @@ async def schedules_create(
                 formats=[str(f) for f in form.getlist("formats")] or ["pdf"],
                 channels=_channels_from_form(form),
                 actor=principal.actor,
+                limits=report_service.limits_for(ctx.settings),
             )
             await session.commit()
         except (ServiceError, ValueError) as exc:
