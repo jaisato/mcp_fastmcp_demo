@@ -94,17 +94,25 @@ async def delete_repository(session: AsyncSession, repo_id: uuid.UUID, *, actor:
 async def llm_allowed_for(session: AsyncSession, gh: GitHubClient, full_names: list[str]) -> bool:
     """Política de privacidad para enviar datos a un LLM.
 
-    - Un repo registrado con ``llm_allowed=False`` lo prohíbe.
+    - Un repo registrado con ``llm_allowed=False`` lo prohíbe, tanto con el nombre pedido como
+      con el canónico al que redirige GitHub (repo renombrado o transferido).
     - Un repo privado solo se permite si está registrado con ``llm_allowed=True``.
     """
     for full_name in full_names:
         registered = await get_by_full_name(session, full_name)
-        if registered is not None:
-            if not registered.llm_allowed:
-                return False
-            continue
+        if registered is not None and not registered.llm_allowed:
+            return False
         owner, name = parse_full_name(full_name)
         data = await gh.get_repo(owner, name)
+        # get_repo sigue la redirección de un nombre antiguo: si el nombre actual está registrado
+        # con el LLM prohibido, pedir el informe con el antiguo no puede saltarse esa prohibición.
+        canonical = data.get("full_name")
+        if canonical and str(canonical).lower() != full_name.lower():
+            current = await get_by_full_name(session, str(canonical))
+            if current is not None and not current.llm_allowed:
+                return False
+        if registered is not None:
+            continue
         # Solo un "private": false explícito cuenta como público. Una respuesta sin el campo
         # (como el cuerpo de una redirección que se tomó por el repositorio) no debe abrir la
         # puerta a mandar un repo privado al LLM.

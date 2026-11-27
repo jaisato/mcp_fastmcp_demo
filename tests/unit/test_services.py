@@ -194,6 +194,28 @@ async def test_politica_de_llm_sin_campo_private_no_permite(ctx, fake_github):
         assert not await repositories.llm_allowed_for(session, ctx.github, ["octo/raro"])
 
 
+async def test_politica_de_llm_de_un_repo_renombrado_usa_tambien_el_nombre_actual(ctx, fake_github):
+    """Con el nombre antiguo, get_repo sigue la redirección: la prohibición del nombre actual vale."""
+    fake_github.repos["octo/viejo"] = {**fake_github.repos[FULL]}  # público, full_name == "octo/demo"
+    async with ctx.sessionmaker() as session:
+        await repositories.create_repository(
+            session, ctx.github, full_name=FULL, llm_allowed=False, actor="t"
+        )
+        await session.commit()
+        # Nombre antiguo sin registrar: antes bastaba con que GitHub dijera "private": false.
+        assert not await repositories.llm_allowed_for(session, ctx.github, ["octo/viejo"])
+        # Nombre antiguo registrado con el LLM permitido: la entrada del nombre actual lo prohíbe.
+        await repositories.create_repository(
+            session, ctx.github, full_name="octo/viejo", actor="t", verify=False
+        )
+        await session.commit()
+        assert not await repositories.llm_allowed_for(session, ctx.github, ["octo/viejo"])
+        # Sin prohibición en ninguno de los dos nombres, se permite.
+        current = await repositories.get_by_full_name(session, FULL)
+        await repositories.update_repository(session, current.id, llm_allowed=True, actor="t")
+        assert await repositories.llm_allowed_for(session, ctx.github, ["octo/viejo"])
+
+
 def test_next_runs_en_zona_horaria():
     after = datetime(2026, 3, 27, 12, 0, tzinfo=UTC)  # antes del cambio de hora en Madrid
     runs = schedules.next_runs("0 8 * * 1", "Europe/Madrid", after, count=2)
