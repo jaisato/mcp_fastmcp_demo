@@ -7,7 +7,7 @@ import hashlib
 import re
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
@@ -15,6 +15,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.security import Principal
+from app.config import Settings
 from app.context import AppContext
 from app.db.models import ReportArtifact, ReportRun
 from app.github.client import GitHubAuthError, GitHubError, GitHubNotFound, GitHubRateLimited
@@ -23,6 +24,7 @@ from app.logging_setup import get_logger
 from app.rendering.render import RenderedArtifact, RenderError, render_report
 from app.reports.builders import (
     Limits,
+    check_weekly_limits,
     collect_release_notes,
     collect_repo_health,
     collect_weekly_activity,
@@ -86,6 +88,34 @@ def normalize_formats(formats: Sequence[str] | None) -> list[OutputFormat]:
     return chosen  # type: ignore[return-value]
 
 
+def limits_for(settings: Settings) -> Limits:
+    return Limits(
+        max_repos=settings.report_max_repos,
+        max_days=settings.report_max_days,
+        max_commits=settings.report_max_commits,
+        stale_pr_days=settings.stale_pr_days,
+    )
+
+
+def check_limits(kind: ReportKind | str, params: BaseModel, limits: Limits, today: date) -> None:
+    """Cotas de tamaño que no necesitan GitHub (``ReportInputError`` si no se cumplen).
+
+    Antes solo se miraban dentro de ``collect_weekly_activity``, después de ``llm_allowed_for``,
+    que hace un GET a GitHub por cada repo no registrado: un informe semanal con miles de repos
+    reales gastaba el cupo horario del token del servidor antes de fallar por "Máximo N".
+    """
+    if ReportKind(kind) == ReportKind.WEEKLY_ACTIVITY and isinstance(params, WeeklyActivityParams):
+        check_weekly_limits(params, today, limits)
+
+
+def enforce_limits(kind: ReportKind | str, params: BaseModel, limits: Limits) -> None:
+    """``check_limits`` como error de validación (422) para quien recibe la petición."""
+    try:
+        check_limits(kind, params, limits, utcnow().date())
+    except ReportInputError as exc:
+        raise ValidationFailed(str(exc)) from exc
+
+
 def repositories_of(kind: str, params: dict[str, Any]) -> list[str]:
     if kind == ReportKind.WEEKLY_ACTIVITY:
         return list(params.get("repositories") or [])
@@ -117,6 +147,7 @@ async def create_run(
 ) -> tuple[ReportRun, bool]:
     validated = parse_params(kind, params)
     kind = ReportKind(kind)
+    enforce_limits(kind, validated, limits_for(ctx.settings))
     chosen = normalize_formats(formats)
     if idempotency_key:
         idempotency_key = idempotency_key.strip()[:100]
@@ -229,12 +260,7 @@ async def generate_report(
     ctx: AppContext, kind: str, params: dict[str, Any], *, now: datetime, allow_llm: bool
 ) -> tuple[AnyReport, SummaryOutcome]:
     s = ctx.settings
-    limits = Limits(
-        max_repos=s.report_max_repos,
-        max_days=s.report_max_days,
-        max_commits=s.report_max_commits,
-        stale_pr_days=s.stale_pr_days,
-    )
+    limits = limits_for(s)
     report: AnyReport
     if kind == ReportKind.RELEASE_NOTES:
         report = await collect_release_notes(
@@ -313,6 +339,10 @@ async def execute_run(ctx: AppContext, run_id: uuid.UUID, *, max_attempts: int =
         await session.commit()
         log.info("report_run_started", run_id=str(run.id), kind=run.kind, attempt=run.attempts)
         try:
+            # También aquí, antes de la primera llamada a GitHub: las ejecuciones del scheduler y las
+            # ya encoladas no pasan por create_run (o se crearon con otras cotas).
+            params_model = PARAMS_BY_KIND[ReportKind(run.kind)].model_validate(run.params)
+            check_limits(run.kind, params_model, limits_for(ctx.settings), utcnow().date())
             allow_llm = await llm_allowed_for(session, ctx.github, repositories_of(run.kind, run.params))
             report, outcome = await generate_report(
                 ctx, run.kind, run.params, now=utcnow(), allow_llm=allow_llm

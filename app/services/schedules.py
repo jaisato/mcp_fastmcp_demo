@@ -15,10 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.security import SecretBox
 from app.db.models import Schedule
 from app.delivery.channels import describe_channel, encrypt_channels, parse_channels
+from app.reports.builders import Limits
 from app.reports.models import ReportKind
 from app.services.audit import audit
 from app.services.errors import NotFoundError, ValidationFailed
-from app.services.reports import normalize_formats, parse_params
+from app.services.reports import enforce_limits, normalize_formats, parse_params
 
 MIN_INTERVAL_SECONDS = 15 * 60
 
@@ -87,10 +88,13 @@ async def create_schedule(
     channels: list[dict[str, Any]] | None = None,
     enabled: bool = True,
     actor: str,
+    limits: Limits | None = None,
 ) -> Schedule:
     if not name.strip():
         raise ValidationFailed("El nombre es obligatorio")
     validated = parse_params(kind, params)
+    if limits is not None:
+        enforce_limits(kind, validated, limits)
     validate_cron(cron, timezone)
     schedule = Schedule(
         name=name.strip()[:120],
@@ -115,13 +119,17 @@ async def update_schedule(
     schedule_id: uuid.UUID,
     *,
     actor: str,
+    limits: Limits | None = None,
     **changes: Any,
 ) -> Schedule:
     schedule = await get_schedule(session, schedule_id)
     if "name" in changes and changes["name"] is not None:
         schedule.name = str(changes["name"]).strip()[:120]
     if changes.get("params") is not None:
-        schedule.params = parse_params(schedule.kind, changes["params"]).model_dump(mode="json")
+        validated = parse_params(schedule.kind, changes["params"])
+        if limits is not None:
+            enforce_limits(schedule.kind, validated, limits)
+        schedule.params = validated.model_dump(mode="json")
     if changes.get("formats") is not None:
         schedule.formats = list(normalize_formats(changes["formats"]))
     if changes.get("channels") is not None:

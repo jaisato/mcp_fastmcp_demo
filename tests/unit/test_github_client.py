@@ -195,6 +195,66 @@ async def test_upload_url_inesperada_se_rechaza(upload_url):
                 await gh.upload_release_asset("octo", "demo", "v1", "x", b"", "text/plain")
 
 
+_MOVED = {"message": "Moved Permanently", "documentation_url": "https://docs.github.com/rest"}
+
+
+async def test_repo_renombrado_sigue_la_redireccion():
+    """GitHub responde 301 a las rutas de un repo renombrado; antes el cuerpo de la 301 pasaba por el repo."""
+    with respx.mock(base_url=API) as router:
+        router.get("/repos/octo/viejo").respond(
+            301,
+            json={**_MOVED, "url": f"{API}/repositories/42"},
+            headers={"location": f"{API}/repositories/42"},
+        )
+        moved = router.get("/repositories/42").respond(json={"full_name": "octo/nuevo", "private": True})
+        router.get("/repos/octo/viejo/commits").respond(
+            301, json=_MOVED, headers={"location": f"{API}/repositories/42/commits?per_page=10"}
+        )
+        commits = router.get("/repositories/42/commits").respond(json=[{"sha": "a"}])
+        async with make_github() as gh:
+            repo = await gh.get_repo("octo", "viejo")
+            listed = await gh.list_commits("octo", "viejo", max_items=10)
+    assert repo == {"full_name": "octo/nuevo", "private": True}
+    assert listed == [{"sha": "a"}]
+    # Mismo host: el token se sigue enviando; la query sale de Location, no se duplica.
+    assert moved.calls.last.request.headers["authorization"] == "Bearer test-token"
+    assert str(commits.calls.last.request.url) == f"{API}/repositories/42/commits?per_page=10"
+
+
+async def test_redireccion_temporal_repite_el_post_tal_cual():
+    with respx.mock(base_url=API) as router:
+        router.post("/repos/octo/viejo/issues/1/comments").respond(
+            307, headers={"location": "/repositories/42/issues/1/comments"}
+        )
+        target = router.post("/repositories/42/issues/1/comments").respond(201, json={"id": 7})
+        async with make_github() as gh:
+            assert await gh.create_issue_comment("octo", "viejo", 1, "hola") == {"id": 7}
+    assert target.calls.last.request.content == b'{"body":"hola"}'
+
+
+@pytest.mark.parametrize(
+    "location", ["https://evil.example/repos/x", API.replace("https://", "http://") + "/repositories/42"]
+)
+async def test_redireccion_a_otro_origen_se_rechaza(location):
+    with respx.mock(base_url=API, assert_all_mocked=True) as router:
+        router.get("/repos/octo/demo").respond(301, json=_MOVED, headers={"location": location})
+        async with make_github() as gh:
+            with pytest.raises(GitHubError, match="fuera del host"):
+                await gh.get_repo("octo", "demo")
+
+
+async def test_bucle_de_redirecciones_y_3xx_sin_location():
+    with respx.mock(base_url=API) as router:
+        router.get("/repos/octo/bucle").respond(301, json=_MOVED, headers={"location": "/repos/octo/bucle"})
+        router.get("/repos/octo/rara").respond(300, json={"message": "Multiple Choices"})
+        async with make_github() as gh:
+            with pytest.raises(GitHubError, match="Demasiadas redirecciones"):
+                await gh.get_repo("octo", "bucle")
+            with pytest.raises(GitHubError) as info:
+                await gh.get_repo("octo", "rara")
+    assert info.value.status == 300
+
+
 def test_parse_dt():
     assert parse_dt(None) is None
     assert parse_dt("2026-01-01T00:00:00Z") == datetime(2026, 1, 1, tzinfo=UTC)

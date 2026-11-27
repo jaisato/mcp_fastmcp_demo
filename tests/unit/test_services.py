@@ -145,6 +145,77 @@ async def test_politica_de_llm(ctx, fake_github):
             await repositories.delete_repository(session, uuid.uuid4(), actor="t")
 
 
+async def test_cotas_del_semanal_antes_de_gastar_cupo_de_github(ctx, fake_github):
+    """llm_allowed_for hace un GET por repo no registrado: las cotas tienen que ir antes."""
+    repos = [f"octo/repo{n}" for n in range(ctx.settings.report_max_repos + 1)]
+    for name in repos:  # repos reales: el código anterior los pedía todos antes de fallar
+        fake_github.repos[name] = {**fake_github.repos[FULL], "full_name": name}
+    with pytest.raises(ValidationFailed, match="Máximo"):
+        await _create(ctx, kind="weekly_activity", params={"repositories": repos}, formats=["markdown"])
+    with pytest.raises(ValidationFailed, match="ventana"):
+        await _create(
+            ctx, kind="weekly_activity", params={"repositories": [FULL], "since": "2000-01-01"}, formats=None
+        )
+    # Lo que ya estaba en la cola (el scheduler no pasa por create_run) falla sin tocar GitHub.
+    async with ctx.sessionmaker() as session:
+        queued = ReportRun(
+            kind="weekly_activity", params={"repositories": repos}, formats=["markdown"],
+            status="queued", requested_by="t",
+        )  # fmt: skip
+        session.add(queued)
+        await session.commit()
+    done = await report_service.execute_run(ctx, queued.id)
+    assert done.status == "failed"
+    assert "Máximo" in (done.error or "")
+    assert fake_github.calls == []
+
+
+async def test_programaciones_respetan_las_cotas(ctx):
+    limits = report_service.limits_for(ctx.settings)
+    too_many = {"repositories": [f"octo/repo{n}" for n in range(limits.max_repos + 1)]}
+    common = {"name": "Semanal", "kind": "weekly_activity", "cron": "0 8 * * 1", "actor": "t"}
+    async with ctx.sessionmaker() as session:
+        with pytest.raises(ValidationFailed, match="Máximo"):
+            await schedules.create_schedule(session, ctx.secret_box, params=too_many, limits=limits, **common)
+        schedule = await schedules.create_schedule(
+            session, ctx.secret_box, params={"repositories": [FULL]}, limits=limits, **common
+        )
+        with pytest.raises(ValidationFailed, match="Máximo"):
+            await schedules.update_schedule(
+                session, ctx.secret_box, schedule.id, actor="t", limits=limits, params=too_many
+            )
+        assert schedule.params["repositories"] == [FULL]
+
+
+async def test_politica_de_llm_sin_campo_private_no_permite(ctx, fake_github):
+    """Sin un "private": false explícito no se asume que el repo sea público."""
+    fake_github.repos["octo/raro"] = {"full_name": "octo/raro", "default_branch": "main"}
+    async with ctx.sessionmaker() as session:
+        assert not await repositories.llm_allowed_for(session, ctx.github, ["octo/raro"])
+
+
+async def test_politica_de_llm_de_un_repo_renombrado_usa_tambien_el_nombre_actual(ctx, fake_github):
+    """Con el nombre antiguo, get_repo sigue la redirección: la prohibición del nombre actual vale."""
+    fake_github.repos["octo/viejo"] = {**fake_github.repos[FULL]}  # público, full_name == "octo/demo"
+    async with ctx.sessionmaker() as session:
+        await repositories.create_repository(
+            session, ctx.github, full_name=FULL, llm_allowed=False, actor="t"
+        )
+        await session.commit()
+        # Nombre antiguo sin registrar: antes bastaba con que GitHub dijera "private": false.
+        assert not await repositories.llm_allowed_for(session, ctx.github, ["octo/viejo"])
+        # Nombre antiguo registrado con el LLM permitido: la entrada del nombre actual lo prohíbe.
+        await repositories.create_repository(
+            session, ctx.github, full_name="octo/viejo", actor="t", verify=False
+        )
+        await session.commit()
+        assert not await repositories.llm_allowed_for(session, ctx.github, ["octo/viejo"])
+        # Sin prohibición en ninguno de los dos nombres, se permite.
+        current = await repositories.get_by_full_name(session, FULL)
+        await repositories.update_repository(session, current.id, llm_allowed=True, actor="t")
+        assert await repositories.llm_allowed_for(session, ctx.github, ["octo/viejo"])
+
+
 def test_next_runs_en_zona_horaria():
     after = datetime(2026, 3, 27, 12, 0, tzinfo=UTC)  # antes del cambio de hora en Madrid
     runs = schedules.next_runs("0 8 * * 1", "Europe/Madrid", after, count=2)
@@ -248,3 +319,30 @@ async def test_entregas_con_reintentos(ctx, fake_github):
 async def test_entregas_de_run_no_terminado(ctx):
     run = await _create(ctx, kind="repo_health", params={"repository": FULL}, formats=["pdf"])
     assert await deliveries.deliver_run(ctx, run.id) == []
+
+
+async def test_alta_de_un_nombre_antiguo_de_un_repo_ya_registrado_es_conflicto(ctx, fake_github):
+    """GitHub devuelve el nombre canónico (redirección de un repo renombrado): era un IntegrityError (500)."""
+    from app.services.errors import ConflictError
+
+    fake_github.repos["octo/viejo"] = {**fake_github.repos[FULL]}  # full_name == "octo/demo"
+    async with ctx.sessionmaker() as session:
+        await repositories.create_repository(session, ctx.github, full_name=FULL, actor="t")
+        await session.commit()
+        with pytest.raises(ConflictError, match="ya está registrado"):
+            await repositories.create_repository(session, ctx.github, full_name="octo/viejo", actor="t")
+
+
+async def test_alta_simultanea_del_mismo_repo_es_conflicto(ctx, monkeypatch):
+    """Si otra petición inserta el repo entre la comprobación y el flush: 409, no IntegrityError."""
+    from app.services.errors import ConflictError
+
+    async def nunca_registrado(session, full_name):
+        return None
+
+    async with ctx.sessionmaker() as session:
+        await repositories.create_repository(session, ctx.github, full_name=FULL, actor="t", verify=False)
+        await session.commit()
+        monkeypatch.setattr(repositories, "get_by_full_name", nunca_registrado)
+        with pytest.raises(ConflictError, match="ya está registrado"):
+            await repositories.create_repository(session, ctx.github, full_name=FULL, actor="t", verify=False)

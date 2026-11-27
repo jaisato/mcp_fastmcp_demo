@@ -12,6 +12,10 @@ from typing import Any
 
 from fastmcp import FastMCP
 from fastmcp.server.auth import AccessToken, TokenVerifier
+from fastmcp.server.dependencies import get_access_token
+from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
+from mcp import McpError
+from mcp.types import ErrorData
 
 from app.auth.security import ROLE_SCOPES
 from app.config import get_settings
@@ -57,6 +61,40 @@ class ApiKeyTokenVerifier(TokenVerifier):
         )
 
 
+class ApiKeyRateLimit(Middleware):
+    """El límite por API key de la API REST (RATE_LIMIT_PER_MINUTE) también en /mcp.
+
+    get_principal lo aplica a cada petición REST, pero /mcp no pasa por ahí: una key con "mcp" y
+    "write" podía lanzar informes sin freno (cada uno gasta cupo de GitHub, CPU de render y
+    tokens del LLM). Usa el mismo contador que REST, así que el límite es por key y no por
+    transporte. Cuenta las acciones (tools, recursos y prompts) y no on_request: FastMCP hace
+    un tools/list interno en cada tools/call y se contaría dos veces. En stdio no hay token.
+    """
+
+    async def _hit(self) -> None:
+        token = get_access_token()
+        key_id = (token.claims or {}).get("api_key_id") if token is not None else None
+        if not key_id or not has_context():
+            return
+        result = await get_context().rate_limiter.hit(f"key:{key_id}")
+        if not result.allowed:
+            raise McpError(
+                ErrorData(code=-32000, message=f"Demasiadas peticiones; reintenta en {result.retry_after} s")
+            )
+
+    async def on_call_tool(self, context: MiddlewareContext[Any], call_next: CallNext[Any, Any]) -> Any:
+        await self._hit()
+        return await call_next(context)
+
+    async def on_read_resource(self, context: MiddlewareContext[Any], call_next: CallNext[Any, Any]) -> Any:
+        await self._hit()
+        return await call_next(context)
+
+    async def on_get_prompt(self, context: MiddlewareContext[Any], call_next: CallNext[Any, Any]) -> Any:
+        await self._hit()
+        return await call_next(context)
+
+
 @asynccontextmanager
 async def _lifespan(server: FastMCP[Any]) -> AsyncIterator[dict[str, Any]]:
     """En stdio crea su propio contexto; dentro de la API reutiliza el existente."""
@@ -84,6 +122,7 @@ def build_server(*, auth: TokenVerifier | None = None) -> FastMCP[Any]:
         version=get_settings().app_version,
         auth=auth,
         lifespan=_lifespan,
+        middleware=[ApiKeyRateLimit()],
     )
     server.mount(github_mcp, namespace="github")
     server.mount(document_mcp, namespace="docs")

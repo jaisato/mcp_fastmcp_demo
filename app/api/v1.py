@@ -294,6 +294,7 @@ async def create_schedule(
         channels=body.channels,
         enabled=body.enabled,
         actor=principal.actor,
+        limits=report_service.limits_for(ctx.settings),
     )
     await session.commit()
     return _schedule_out(schedule, ctx)
@@ -319,7 +320,12 @@ async def patch_schedule(
 ) -> ScheduleOut:
     changes = body.model_dump(exclude_unset=True)
     schedule = await schedule_service.update_schedule(
-        session, ctx.secret_box, schedule_id, actor=principal.actor, **changes
+        session,
+        ctx.secret_box,
+        schedule_id,
+        actor=principal.actor,
+        limits=report_service.limits_for(ctx.settings),
+        **changes,
     )
     await session.commit()
     return _schedule_out(schedule, ctx)

@@ -25,6 +25,10 @@ from app.github.validation import check_ref, check_repo, quote_ref
 
 _LINK_NEXT_RE = re.compile(r'<([^>]+)>;\s*rel="next"')
 _API_VERSION = "2022-11-28"
+# GitHub responde 301/302/307 (y puede responder 308) a las rutas de un repositorio renombrado o
+# transferido y pide repetir la petición tal cual contra la URL de Location.
+_REDIRECT_STATUSES = frozenset({301, 302, 307, 308})
+_MAX_REDIRECTS = 5
 
 JSON = Any
 
@@ -126,6 +130,7 @@ class GitHubClient:
         if not allow_other_host:
             self._check_same_host(url)
         attempt = 0
+        redirects = 0
         while True:
             try:
                 resp = await self._http.request(
@@ -138,7 +143,17 @@ class GitHubClient:
                 attempt += 1
                 continue
 
-            if resp.status_code < 400 or resp.status_code == 304:
+            if resp.status_code in _REDIRECT_STATUSES and resp.headers.get("location"):
+                # httpx no sigue redirecciones (follow_redirects=False) y antes una 301 se daba por
+                # buena: el cuerpo {"message": "Moved Permanently", ...} pasaba por los datos del
+                # repositorio (sin "private") y las listas iteraban sus claves.
+                if redirects >= _MAX_REDIRECTS:
+                    raise GitHubError(resp.status_code, "Demasiadas redirecciones de GitHub", url=url)
+                url = self._redirect_target(resp)
+                params = None  # Location ya trae la query completa
+                redirects += 1
+                continue
+            if resp.status_code < 300 or resp.status_code == 304:
                 return resp
 
             rate_limited = self._rate_limit_error(resp)
@@ -154,6 +169,21 @@ class GitHubClient:
                 attempt += 1
                 continue
             raise self._error_for(resp)
+
+    @staticmethod
+    def _redirect_target(resp: httpx.Response) -> str:
+        """URL absoluta de Location, solo si sigue en el mismo esquema y host que la petición.
+
+        El cliente manda el token en cada petición: seguir una redirección a otro origen se lo
+        entregaría (o haría peticiones a hosts internos con el servidor como intermediario).
+        """
+        source = resp.request.url
+        target = source.join(resp.headers["location"])
+        if (target.scheme, target.host, target.port) != (source.scheme, source.host, source.port):
+            raise GitHubError(
+                resp.status_code, f"Redirección fuera del host de la API: {target}", url=str(source)
+            )
+        return str(target)
 
     @staticmethod
     def _backoff(attempt: int) -> float:

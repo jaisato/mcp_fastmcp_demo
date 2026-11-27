@@ -201,6 +201,29 @@ async def _call_tool(client, token: str, name: str, arguments: dict) -> dict:
     return _rpc_result(call)["result"]
 
 
+async def test_endpoint_mcp_aplica_el_rate_limit_por_api_key(client, ctx, tokens):
+    """Antes /mcp no pasaba por el límite por key de REST; ahora comparte su contador."""
+    ctx.rate_limiter._limit = 2  # type: ignore[attr-defined]
+    first = await _call_tool(client, tokens.editor, "reports_list_recent", {"limit": 1})
+    assert first["isError"] is False, first
+    assert (await client.get("/api/v1/me", headers=auth(tokens.editor))).status_code == 200
+    blocked = await client.post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0", "id": 9, "method": "tools/call",
+            "params": {"name": "reports_list_recent", "arguments": {"limit": 1}},
+        },
+        headers={**MCP_HEADERS, **auth(tokens.editor)},
+    )  # fmt: skip
+    body = _rpc_result(blocked)
+    assert "Demasiadas peticiones" in json.dumps(body, ensure_ascii=False), body
+    # Otra key tiene su propio contador.
+    other = await _call_tool(
+        client, await _mcp_key(ctx, ["read", "mcp"]), "reports_list_recent", {"limit": 1}
+    )
+    assert other["isError"] is False, other
+
+
 async def test_conversor_por_mcp_exige_scope_write(client, ctx, tokens):
     """POST /documents/convert exige "write"; la misma tool por /mcp solo pedía "mcp"."""
     for scopes in (["mcp"], ["read", "mcp"]):
