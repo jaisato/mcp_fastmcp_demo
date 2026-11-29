@@ -176,5 +176,9 @@ Se mantienen `/github/repo-summary`, `/github/search`, `/documents/convert` y `/
 - Devuelven errores HTTP correctos en lugar de un 200 con error.
 - La respuesta ya no expone rutas internas.
 - En desarrollo son públicos (`LEGACY_PUBLIC=true`). En producción exigen API key.
+- La conversión (también la de la tool `docs_convert_document_tool`) se hace en un proceso aparte con plazo
+  (`CONVERT_TIMEOUT_SECONDS`, 60 s; 1 MB de Markdown a PDF tarda unos 23 s): python-markdown es cuadrático con
+  algunas entradas y unos KB podían ocupar un hilo durante horas. Al agotarse responde `422`; si todas las
+  conversiones simultáneas (una por CPU) siguen ocupadas durante ese plazo, `503`.
 
 Los servidores MCP originales siguen pudiéndose lanzar por stdio (`python app/mcp_servers/github_server.py`), y `app/client/mcp_stdio_client.py` sigue siendo un cliente stdio de ejemplo.
