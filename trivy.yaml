@@ -1,0 +1,3 @@
+# Configuración de Trivy: la lee cuando se ejecuta desde la raíz del repositorio, como hace el job «Imagen
+# runtime» del CI. Solo indica la lista de falsos positivos; severidades y escáneres los fija el workflow.
+ignorefile: .trivyignore.yaml

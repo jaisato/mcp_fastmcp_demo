@@ -41,6 +41,7 @@ def convert_document_tool(
             settings.legacy_output_dir,
             input_b64=input_b64,
             max_input_bytes=settings.max_convert_input_bytes,
+            timeout=settings.convert_timeout_seconds,
         )
     except (ValueError, RenderError) as exc:
         raise ToolError(str(exc)) from exc

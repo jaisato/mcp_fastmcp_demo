@@ -80,6 +80,8 @@ class Settings(BaseSettings):
 
     # --- Conversor legacy ---
     max_convert_input_bytes: int = 1_000_000
+    # Plazo de cada conversión (proceso aparte): 1 MB de Markdown corriente a PDF tarda unos 23 s.
+    convert_timeout_seconds: float = 60.0
     legacy_output_retention_hours: int = 72
 
     # --- Entrega ---

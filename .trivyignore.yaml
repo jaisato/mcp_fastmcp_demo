@@ -1,0 +1,20 @@
+# Falsos positivos del escáner de secretos de Trivy en la imagen runtime. Cada entrada es una regla y unas rutas
+# exactas (con la barra inicial, como las da Trivy al escanear una imagen): la regla sigue activa en el resto de
+# la imagen. Lo carga trivy.yaml (Trivy, por su cuenta, solo busca .trivyignore, que no admite rutas).
+secrets:
+  # El SDK de Anthropic documenta desde la 1.17 el parámetro execution_identity con el literal
+  # `{"type": "service_account"}`, que es justo lo que busca la regla gcp-service-account. Es una frase de la
+  # documentación de un paquete público: no hay clave privada ni ningún otro campo de una cuenta de servicio.
+  # Si una versión nueva del SDK la repite en otro fichero, o cambia la versión de Python (la ruta del venv y
+  # el nombre del .pyc), Trivy vuelve a avisar: comprobar que es la misma frase y añadir aquí la ruta
+  # (tests/unit/test_trivy_ignore.py compara esta lista con el SDK instalado).
+  - id: gcp-service-account
+    paths:
+      - "/opt/venv/lib/python3.12/site-packages/anthropic/resources/beta/agents/agents.py"
+      - "/opt/venv/lib/python3.12/site-packages/anthropic/resources/beta/agents/__pycache__/agents.cpython-312.pyc"
+      - "/opt/venv/lib/python3.12/site-packages/anthropic/types/beta/agent_create_params.py"
+      - "/opt/venv/lib/python3.12/site-packages/anthropic/types/beta/agent_update_params.py"
+      - "/opt/venv/lib/python3.12/site-packages/anthropic/types/beta/beta_managed_agents_agent.py"
+      - "/opt/venv/lib/python3.12/site-packages/anthropic/types/beta/beta_managed_agents_session_agent.py"
+      - "/opt/venv/lib/python3.12/site-packages/anthropic/types/beta/beta_managed_agents_session_thread_agent.py"
+    statement: Frase de la documentación del SDK de Anthropic, no una credencial

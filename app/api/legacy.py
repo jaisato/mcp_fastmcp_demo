@@ -66,6 +66,8 @@ _STATUS_BY_PREFIX = (
     ("No encontrado en GitHub", 404),
     ("Rate limit", 503),
     ("La entrada supera", 413),
+    ("La conversión superó el tiempo máximo", 422),
+    ("Todos los conversores están ocupados", 503),
     ("output_format", 422),
 )
 
