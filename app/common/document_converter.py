@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
 import os
 import pathlib
+import signal
 import subprocess
 import sys
+import tempfile
 import threading
 from uuid import uuid4
 
@@ -126,17 +129,9 @@ def _convert_in_subprocess(raw: str, source_format: str, output_format: str, tim
     if not _SLOTS.acquire(timeout=timeout):
         raise ConverterBusy("Todos los conversores están ocupados; reintenta más tarde")
     try:
-        # Programa fijo y sin shell; el contenido solo viaja por stdin y los formatos ya están validados.
-        done = subprocess.run(  # noqa: S603
-            [sys.executable, "-m", "app.common.convert_worker", source_format, output_format],
-            input=raw.encode("utf-8", "surrogatepass"),
-            capture_output=True,
-            timeout=timeout,
-            cwd=_PROJECT_ROOT,
-            check=False,
-        )
+        done = _run_worker(source_format, output_format, raw.encode("utf-8", "surrogatepass"), timeout)
     except subprocess.TimeoutExpired:
-        # subprocess.run ya ha matado y recogido el proceso.
+        # _run_worker ya ha matado y recogido el proceso y lo que hubiera lanzado.
         raise ConversionTimeout(
             f"La conversión superó el tiempo máximo ({timeout:g} s); simplifica o acorta el documento"
         ) from None
@@ -148,3 +143,35 @@ def _convert_in_subprocess(raw: str, source_format: str, output_format: str, tim
         raise RenderError(done.stderr.decode("utf-8", "replace"))
     # Fallo inesperado del worker: su stderr puede llevar rutas del servidor, así que no se reenvía.
     raise RenderError("La conversión falló")
+
+
+def _run_worker(
+    source_format: str, output_format: str, data: bytes, timeout: float
+) -> subprocess.CompletedProcess[bytes]:
+    """convert_worker.py con ``data`` en stdin, como ``subprocess.run``, pero en su sesión y con su TMPDIR.
+
+    Al vencer el plazo se mata el grupo entero. Matando solo al worker, el pandoc que tuviera lanzado (DOCX)
+    seguía vivo sin plazo, porque era el worker quien se lo aplicaba: pandoc también es lento con unos KB de
+    ``[``, así que cada petición dejaba un proceso gastando CPU con el cupo ya liberado, y su directorio
+    temporal en /tmp (tmpfs en producción). El TMPDIR propio se borra aquí pase lo que pase.
+    """
+    with tempfile.TemporaryDirectory(prefix="repopulse-convert-") as tmp:
+        # Programa fijo y sin shell; el contenido solo viaja por stdin y los formatos ya están validados.
+        proc = subprocess.Popen(  # noqa: S603
+            [sys.executable, "-m", "app.common.convert_worker", source_format, output_format],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            cwd=_PROJECT_ROOT,
+            env={**os.environ, "TMPDIR": tmp},
+            start_new_session=True,
+        )
+        with proc:
+            try:
+                stdout, stderr = proc.communicate(data, timeout=timeout)
+            finally:
+                if proc.returncode is None:  # sin recoger: venció el plazo o se interrumpió la espera
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
+        return subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)

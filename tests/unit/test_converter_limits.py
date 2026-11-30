@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
+import os
+import signal
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -24,6 +28,41 @@ def test_pathological_markdown_is_cut_off_by_the_timeout(tmp_path):
         document_converter.convert_document(PATHOLOGICAL, "markdown", "html", str(tmp_path), timeout=1)
     assert time.monotonic() - started < 10
     assert list(tmp_path.iterdir()) == []
+
+
+def _alive(pid: int) -> bool:
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    except FileNotFoundError:
+        return False
+
+
+def test_timeout_kills_what_the_worker_launched_and_removes_its_temp_files(tmp_path, monkeypatch):
+    # Matando solo al worker, el pandoc que tuviera lanzado (DOCX) seguía vivo sin nadie que le aplicara un
+    # plazo, y su directorio temporal se quedaba en /tmp. Este script hace de worker: deja un temporal a
+    # medias, lanza un hijo que no acaba y espera.
+    worker = tmp_path / "worker.sh"
+    worker.write_text('#!/bin/sh\nmkdir "$TMPDIR/a-medias"\nsleep 300 &\necho $! > "$PID_FILE"\nwait\n')
+    worker.chmod(0o755)
+    temp_root, pid_file = tmp_path / "tmp", tmp_path / "pid"
+    temp_root.mkdir()
+    monkeypatch.setenv("TMPDIR", str(temp_root))
+    monkeypatch.setenv("PID_FILE", str(pid_file))
+    monkeypatch.setattr(tempfile, "tempdir", None)
+    monkeypatch.setattr(document_converter.sys, "executable", str(worker))
+    try:
+        with pytest.raises(document_converter.ConversionTimeout):
+            document_converter.convert_document("# x", "markdown", "docx", str(tmp_path / "out"), timeout=2)
+        grandchild = int(pid_file.read_text())
+        deadline = time.monotonic() + 5
+        while _alive(grandchild) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert not _alive(grandchild)
+        assert list(temp_root.iterdir()) == []
+    finally:
+        if pid_file.exists():
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(int(pid_file.read_text()), signal.SIGKILL)
 
 
 @pytest.mark.parametrize("output_format", ["markdown", "html"])
@@ -54,7 +93,7 @@ def test_unexpected_worker_failure_does_not_leak_its_stderr(tmp_path, monkeypatc
     def crashed(*_args, **_kwargs):
         return subprocess.CompletedProcess([], 1, b"", b"Traceback ... File '/app/app/secret.py'")
 
-    monkeypatch.setattr(document_converter.subprocess, "run", crashed)
+    monkeypatch.setattr(document_converter, "_run_worker", crashed)
     with pytest.raises(RenderError) as info:
         document_converter.convert_document("# x", "markdown", "html", str(tmp_path))
     assert str(info.value) == "La conversión falló"
@@ -116,7 +155,7 @@ def test_render_error_from_the_worker_reaches_the_caller(tmp_path, monkeypatch):
     def render_failed(*_args, **_kwargs):
         return subprocess.CompletedProcess([], 3, b"", "pandoc falló: sin memoria".encode())
 
-    monkeypatch.setattr(document_converter.subprocess, "run", render_failed)
+    monkeypatch.setattr(document_converter, "_run_worker", render_failed)
     with pytest.raises(RenderError, match="pandoc falló: sin memoria"):
         document_converter.convert_document("# x", "markdown", "docx", str(tmp_path))
     assert list(tmp_path.iterdir()) == []
