@@ -109,7 +109,7 @@ services:
     restart: unless-stopped
 
   redis:
-    image: valkey/valkey:9.1-alpine
+    image: valkey/valkey:9.2-alpine
     command: ["valkey-server", "--save", "", "--appendonly", "no"]
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:6379:6379"
@@ -123,7 +123,7 @@ services:
   # Object storage S3-compatible. MinIO dejó de publicar imágenes de la edición
   # community; RustFS (Apache-2.0) es compatible con la API S3 y con el SDK.
   s3:
-    image: rustfs/rustfs:1.0.1
+    image: rustfs/rustfs:1.0.7
     environment:
       RUSTFS_ACCESS_KEY: repopulse
       RUSTFS_SECRET_KEY: repopulse-dev-secret
@@ -141,7 +141,7 @@ services:
     restart: unless-stopped
 
   mailpit:
-    image: axllent/mailpit:v1.31
+    image: axllent/mailpit:v1.33
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:8025:8025"
       - "${BIND_ADDRESS:-127.0.0.1}:1025:1025"
