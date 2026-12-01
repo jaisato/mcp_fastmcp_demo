@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.12.*"
 
 [[package]]
@@ -2197,7 +2197,7 @@ requires-dist = [
 dev = [
     { name = "aiosmtpd", specifier = ">=1.4" },
     { name = "aiosqlite", specifier = ">=0.20" },
-    { name = "boto3-stubs", extras = ["s3"], specifier = ">=1.43.113" },
+    { name = "boto3-stubs", extras = ["s3"], specifier = ">=1.44.13" },
     { name = "diff-cover", specifier = ">=9.0" },
     { name = "hypothesis", specifier = ">=6.169.1" },
     { name = "moto", extras = ["s3"], specifier = ">=5.2.4" },
