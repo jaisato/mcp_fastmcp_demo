@@ -46,7 +46,7 @@ Si necesitas llegar desde otro equipo, lo más seguro es un túnel SSH (`ssh -L 
 |----------|-------------------------|-------|
 | api | 8080 | Recarga en caliente (`--reload`) con el código montado en `/workspace` |
 | worker / scheduler | — | Tras cambiar código de informes, reinícialos con `make restart` |
-| postgres | 5432 | `repopulse` / `repopulse`; datos en el volumen `pgdata` |
+| postgres | 5432 | `repopulse` / `repopulse`; datos en el volumen `pgdata`. Postgres 19 no arranca sobre un volumen creado con la 18: `make clean` (borra los datos locales) y `make bootstrap` |
 | redis (Valkey) | 6379 | Cola de Taskiq, caché ETag de GitHub, rate limit y presupuesto del LLM |
 | s3 (RustFS) | 9000 (API) · 9001 (consola) | El bucket se crea solo (`S3_CREATE_BUCKET=true`) |
 | mailpit | 8025 (UI) · 1025 (SMTP) | Captura todos los emails |
