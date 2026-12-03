@@ -201,6 +201,13 @@ Entrega la clave por un canal seguro y revoca la anterior desde la interfaz o pr
 
 ## Backups y restauración
 
+`deploy.sh` no reconstruye la imagen de copias. Si `backup/` ha cambiado desde que se construyó (la de un despliegue anterior a Postgres 19 no llegaba a hacer la copia), reconstrúyela antes de usar estas órdenes:
+
+```bash
+docker compose -f compose.prod.yaml build backup
+docker compose -f compose.prod.yaml up -d backup
+```
+
 Listar backups:
 
 ```bash
