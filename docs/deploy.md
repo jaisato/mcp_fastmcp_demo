@@ -157,6 +157,43 @@ docker compose -f compose.prod.yaml run --rm \
 docker compose -f compose.prod.yaml up -d --wait
 ```
 
+## Subir de versión mayor de Postgres
+
+`compose.prod.yaml` y `backup/Dockerfile` fijan la misma versión mayor (`postgres:19-alpine`) y se suben a la vez: `pg_dump` se niega a volcar un servidor más nuevo que él, así que la imagen de copias no puede quedarse atrás.
+
+Un servidor nuevo no necesita nada: el volumen `pgdata` nace ya con la versión del compose.
+
+Un servidor con datos sí. La imagen de una versión mayor no arranca sobre el volumen de la anterior: `postgres` se reinicia en bucle con código 1 y el log dice `there appears to be PostgreSQL data in: /var/lib/postgresql/18/docker`. Los datos no se tocan, pero `deploy.sh` falla y su rollback también, porque el `compose.prod.yaml` ya copiado sigue pidiendo la versión nueva. Haz el cambio a mano, en una ventana de mantenimiento y **antes** de desplegar la versión que sube Postgres (el ejemplo es el paso de la 18 a la 19):
+
+```bash
+cd /opt/repopulse
+
+# 1. Con la 18 todavía en marcha: para la aplicación y saca un volcado.
+docker compose -f compose.prod.yaml stop api worker scheduler
+docker compose -f compose.prod.yaml run --rm backup backup.sh
+#    Tiene que acabar en «Backup completado». Apunta la clave del volcado, que sale en la línea
+#    «Subiendo backup a s3://<bucket>/prod/db-YYYYmmddTHHMMSSZ.dump».
+
+# 2. Para todo y copia los ficheros nuevos (los scp del paso 4 de «Provisioning inicial»).
+docker compose -f compose.prod.yaml down
+
+# 3. Borra el volumen de la 18 (la copia es el volcado del paso 1), reconstruye la imagen de
+#    copias con el cliente de la 19 y arranca el servidor nuevo, vacío.
+docker volume rm repopulse_pgdata
+docker compose -f compose.prod.yaml build backup
+docker compose -f compose.prod.yaml up -d --wait postgres
+
+# 4. Restaura el volcado y despliega.
+docker compose -f compose.prod.yaml run --rm \
+  -e CONFIRM_RESTORE=yes \
+  backup restore.sh prod/db-YYYYmmddTHHMMSSZ.dump
+./deploy.sh ghcr.io/jaisato/mcp_fastmcp_demo@sha256:...
+```
+
+- `docker compose build backup` hace falta: ni `up` ni `deploy.sh` reconstruyen una imagen que ya existe, y la de copias seguiría con el cliente antiguo.
+- Si ya se desplegó y `postgres` no arranca, vuelve a poner la imagen anterior (`postgres:18-alpine`) en el `compose.prod.yaml` del servidor, ejecuta `docker compose -f compose.prod.yaml up -d --wait postgres` y sigue desde el paso 1.
+- En local no hay nada que conservar: `make clean` y `make bootstrap` (ver [local-dev.md](local-dev.md#7-problemas-frecuentes)).
+
 ## Observabilidad
 
 - Logs JSON por `json-file` con rotación de 10 MB y 5 ficheros.

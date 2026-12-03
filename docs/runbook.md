@@ -204,8 +204,18 @@ Entrega la clave por un canal seguro y revoca la anterior desde la interfaz o pr
 Listar backups:
 
 ```bash
-docker compose -f compose.prod.yaml run --rm backup \
-  aws s3 ls "s3://$BACKUP_S3_BUCKET/$BACKUP_PREFIX/" --recursive --endpoint-url "$BACKUP_S3_ENDPOINT_URL"
+docker compose -f compose.prod.yaml run --rm backup sh -c '
+  export AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"
+  export AWS_DEFAULT_REGION="${BACKUP_S3_REGION:-us-east-1}"
+  aws s3 ls "s3://$BACKUP_S3_BUCKET/${BACKUP_PREFIX:-prod}/" --recursive --endpoint-url "$BACKUP_S3_ENDPOINT_URL"'
+```
+
+Las comillas simples importan: las variables `BACKUP_*` solo existen dentro del contenedor (vienen de `.env`).
+
+Copia a demanda, sin esperar a la de las 03:15 UTC:
+
+```bash
+docker compose -f compose.prod.yaml run --rm backup backup.sh
 ```
 
 Restaurar en una ventana de mantenimiento:
@@ -217,6 +227,10 @@ docker compose -f compose.prod.yaml run --rm \
   backup restore.sh prod/db-YYYYmmddTHHMMSSZ.dump
 docker compose -f compose.prod.yaml up -d --wait
 ```
+
+## Postgres no arranca tras subir de versión
+
+Síntoma: `postgres` se reinicia en bucle y su log dice `there appears to be PostgreSQL data in: /var/lib/postgresql/18/docker`. La imagen de una versión mayor (la 19) no abre el volumen creado con la anterior; los datos siguen intactos. El cambio se hace con volcado y restauración: [«Subir de versión mayor de Postgres»](deploy.md#subir-de-versión-mayor-de-postgres).
 
 ## Despliegue y rollback manual
 
