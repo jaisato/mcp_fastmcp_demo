@@ -38,7 +38,7 @@ Es un monolito modular: una sola imagen con tres procesos (`api`, `worker`, `sch
 | Pieza | Tecnología |
 |-------|------------|
 | API, panel y MCP | FastAPI, Jinja2 + HTMX + Pico.css, FastMCP 3 (Streamable HTTP stateless) |
-| Datos | Postgres 18 (SQLAlchemy 2 async + Alembic), Valkey (cola, caché ETag, rate limit) |
+| Datos | Postgres 19 (SQLAlchemy 2 async + Alembic), Valkey (cola, caché ETag, rate limit) |
 | Jobs | Taskiq (cola en Redis) y un scheduler propio con cron + `pg_advisory_lock` |
 | Render | Jinja → Markdown → HTML saneado (nh3) → PDF (WeasyPrint) y DOCX (pandoc) |
 | Ficheros | S3-compatible: RustFS en local, S3 gestionado en producción (URLs firmadas) |

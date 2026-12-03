@@ -46,7 +46,7 @@ Si necesitas llegar desde otro equipo, lo más seguro es un túnel SSH (`ssh -L 
 |----------|-------------------------|-------|
 | api | 8080 | Recarga en caliente (`--reload`) con el código montado en `/workspace` |
 | worker / scheduler | — | Tras cambiar código de informes, reinícialos con `make restart` |
-| postgres | 5432 | `repopulse` / `repopulse`; datos en el volumen `pgdata` |
+| postgres | 5432 | `repopulse` / `repopulse`; datos en el volumen `pgdata`. Postgres 19 no arranca sobre un volumen creado con la 18: `make clean` (borra los datos locales) y `make bootstrap` |
 | redis (Valkey) | 6379 | Cola de Taskiq, caché ETag de GitHub, rate limit y presupuesto del LLM |
 | s3 (RustFS) | 9000 (API) · 9001 (consola) | El bucket se crea solo (`S3_CREATE_BUCKET=true`) |
 | mailpit | 8025 (UI) · 1025 (SMTP) | Captura todos los emails |
@@ -90,5 +90,6 @@ Fuera de Docker también puedes usar `uv`: `uv sync && uv run pytest -m "not int
 | Ficheros de `data/` propiedad de root | La imagen dev usa tu UID/GID (`LOCAL_UID`/`LOCAL_GID` los pasa el Makefile); reconstruye con `make build` |
 | `403 rate limit` de GitHub | Añade `GITHUB_TOKEN` a `.env` y ejecuta `make restart` |
 | El worker no refleja cambios | `make restart` (solo la API tiene recarga en caliente) |
+| `postgres` se reinicia en bucle y el log dice `there appears to be PostgreSQL data in: /var/lib/postgresql/18/docker` | El volumen `pgdata` se creó con Postgres 18 y la imagen ya es la 19, que no lo convierte sola. Recréalo: `make clean` (borra los datos locales) y `make bootstrap`. Para un servidor con datos, ver [deploy.md](deploy.md#subir-de-versión-mayor-de-postgres) |
 | Puerto ocupado (5432, 6379…) | Para el servicio local o cambia el mapeo de puertos en `compose.yaml` |
 | No llego al stack desde otro equipo | Los puertos solo se publican en `127.0.0.1`: túnel SSH o `BIND_ADDRESS=0.0.0.0` (ver §3) |

@@ -30,7 +30,9 @@ main() {
   export AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"
   export AWS_DEFAULT_REGION="${BACKUP_S3_REGION:-us-east-1}"
 
-  local timestamp prefix work_dir dump_file object_key retention_days cutoff_epoch
+  # dump_file es global a propósito: el trap EXIT salta al terminar el script, ya fuera de main,
+  # y con una variable local `set -u` lo abortaba (salida 1 tras un backup correcto, dump sin borrar).
+  local timestamp prefix work_dir object_key retention_days cutoff_epoch
   timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
   prefix="${BACKUP_PREFIX:-prod}"
   prefix="${prefix#/}"
@@ -39,7 +41,8 @@ main() {
   dump_file="${work_dir}/db-${timestamp}.dump"
   object_key="${prefix}/db-${timestamp}.dump"
   retention_days="${BACKUP_RETENTION_DAYS:-14}"
-  cutoff_epoch="$(date -u -d "${retention_days} days ago" +%s)"
+  # Aritmética y no `date -d "N days ago"`: el date de BusyBox (Alpine) no entiende fechas relativas.
+  cutoff_epoch="$(( $(date -u +%s) - retention_days * 86400 ))"
 
   trap 'rm -f "$dump_file"' EXIT
 

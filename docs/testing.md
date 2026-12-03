@@ -5,7 +5,7 @@
 | Nivel | Ubicación | Dependencias | Cuándo corre |
 |-------|-----------|--------------|--------------|
 | Unit / componente | `tests/unit/` | Ninguna: SQLite (aiosqlite), almacenamiento local, broker en memoria, LLM `fake`, GitHub simulado con respx, S3 con moto, SMTP con aiosmtpd | `make test` y en cada PR (job `unit`) |
-| Integración | `tests/integration/` (`-m integration`) | Postgres 18, Valkey y RustFS reales | `make test-integration` y en cada PR (job `integration`) |
+| Integración | `tests/integration/` (`-m integration`) | Postgres 19, Valkey y RustFS reales | `make test-integration` y en cada PR (job `integration`) |
 | E2E | `tests/e2e/` (`-m e2e`) | Stack completo + `github-stub` + Mailpit | `make test-e2e` y en cada PR (job `e2e`) |
 | Live | `tests/live/` (`-m live`) | API real de GitHub | Nightly (`nightly.yml`) o `RUN_LIVE_TESTS=1` |
 

@@ -36,7 +36,9 @@ main() {
   export AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"
   export AWS_DEFAULT_REGION="${BACKUP_S3_REGION:-us-east-1}"
 
-  local work_dir dump_file
+  # dump_file es global a propósito: el trap EXIT salta al terminar el script, ya fuera de main,
+  # y con una variable local `set -u` lo abortaba (salida 1 tras una restauración correcta).
+  local work_dir
   work_dir="${BACKUP_WORK_DIR:-/var/lib/postgresql}"
   dump_file="${work_dir}/restore.dump"
   trap 'rm -f "$dump_file"' EXIT
