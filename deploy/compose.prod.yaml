@@ -95,6 +95,15 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # La imagen trae el HEALTHCHECK HTTP de la API, que worker y scheduler no sirven: con él quedaban
+    # `unhealthy` y `up --wait` fallaba siempre. Aquí se mira el latido que escribe el propio proceso
+    # (app/jobs/liveness.py): la fecha del fichero es hasta cuándo se da por vivo.
+    healthcheck: &latido
+      test: ["CMD-SHELL", "[ \"$$(stat -c %Y /tmp/repopulse-alive)\" -gt \"$$(date +%s)\" ]"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
@@ -104,6 +113,7 @@ services:
         condition: service_completed_successfully
     networks:
       - internal
+      - egress
     deploy:
       resources:
         limits:
@@ -129,6 +139,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    healthcheck: *latido
     depends_on:
       postgres:
         condition: service_healthy
@@ -138,6 +149,7 @@ services:
         condition: service_completed_successfully
     networks:
       - internal
+      - egress
     deploy:
       resources:
         limits:
@@ -229,12 +241,18 @@ services:
         condition: service_healthy
     networks:
       - internal
+      - egress
     logging: *default-logging
 
 networks:
+  # Proxy: caddy publica 80/443 y solo ve a `api`.
   web:
+  # Datos: postgres y redis no están en ninguna otra red, así que no tienen ruta al exterior.
   internal:
     internal: true
+  # Salida a internet de worker, scheduler y backup (GitHub, LLM, SMTP, S3 gestionado, latidos).
+  # Nadie publica puertos en ella y caddy no está. Sin esta red esos tres no resolvían ni un nombre.
+  egress:
 
 volumes:
   caddy_data:

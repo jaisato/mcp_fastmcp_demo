@@ -58,6 +58,10 @@ rollback_to_previous() {
 deploy_new_image() {
   export IMAGE="$NEW_IMAGE"
   docker compose -f "$COMPOSE_FILE" pull api worker scheduler migrate || return
+  # La imagen de copias se construye aquí, a partir de ./backup: `up` reutiliza la que ya exista aunque
+  # sus ficheros hayan cambiado. Si no han cambiado, la caché deja la misma imagen; sin la atestación
+  # de procedencia, que le daría un identificador nuevo en cada despliegue.
+  BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker compose -f "$COMPOSE_FILE" build backup || return
   docker compose -f "$COMPOSE_FILE" run --rm migrate || return
   docker compose -f "$COMPOSE_FILE" up -d --remove-orphans --wait --wait-timeout 180 || return
   ready_check

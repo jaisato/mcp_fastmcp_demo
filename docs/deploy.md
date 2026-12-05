@@ -21,7 +21,8 @@ flowchart LR
 ```
 
 - Solo `caddy` publica puertos (`80`, `443/tcp`, `443/udp`).
-- `api`, `worker`, `scheduler`, `migrate`, `postgres`, `redis` y `backup` viven en la red interna.
+- Tres redes. `internal` no tiene salida a internet: `postgres` y `redis` solo están en ella, y por ella les hablan los demás. `web` une Caddy con `api`. `egress` da salida a `worker`, `scheduler` y `backup` (GitHub, LLM, SMTP, S3, latidos); nadie publica puertos en ella y Caddy no está.
+- `worker` y `scheduler` no sirven HTTP: su healthcheck mira el latido que escriben en `/tmp/repopulse-alive` (el worker mientras Redis contesta, el scheduler tras cada tick correcto).
 - `/metrics` no se expone públicamente; debe consultarse desde la red interna usando `METRICS_TOKEN`.
 - Los secretos de aplicación viven únicamente en `/opt/repopulse/.env` con permisos `600`.
 
@@ -89,16 +90,17 @@ flowchart LR
 ## Cómo funcionan los despliegues
 
 - `release.yml` construye y publica la imagen runtime en GHCR.
-- `deploy.yml` despliega automáticamente a `staging` cuando el workflow `Release` termina correctamente en `main`.
+- `deploy.yml` despliega automáticamente a `staging` cuando termina correctamente un `Release` lanzado por un push a `main` de este repositorio. Un `Release` lanzado a mano no encadena despliegue.
 - `production` se despliega manualmente con `workflow_dispatch` y debe estar protegido por revisores en GitHub Environments.
 - `deploy.sh`:
   1. verifica que `/opt/repopulse/.env` exista y tenga modo `600`;
   2. guarda la imagen anterior desde `.deployed_image`;
   3. ejecuta `docker compose pull`;
-  4. corre `alembic upgrade head` con el servicio `migrate`;
-  5. levanta los servicios con `--wait`;
-  6. comprueba `/ready` dentro del contenedor `api`;
-  7. escribe `.deployed_image` y `deploy-history.log`.
+  4. reconstruye la imagen de copias a partir de `backup/` (no hace nada si no ha cambiado);
+  5. corre `alembic upgrade head` con el servicio `migrate`;
+  6. levanta los servicios con `--wait`;
+  7. comprueba `/ready` dentro del contenedor `api`;
+  8. escribe `.deployed_image` y `deploy-history.log`.
 
 ## Rollbacks
 
@@ -180,19 +182,17 @@ docker compose -f compose.prod.yaml exec -T postgres \
 # 2. Para todo y copia los ficheros nuevos (los scp del paso 4 de «Provisioning inicial»).
 docker compose -f compose.prod.yaml down
 
-# 3. Borra el volumen de la 18, reconstruye la imagen de copias con el cliente de la 19 y
-#    arranca el servidor nuevo, vacío.
+# 3. Borra el volumen de la 18 y arranca el servidor nuevo, vacío.
 docker volume rm repopulse_pgdata
-docker compose -f compose.prod.yaml build backup
 docker compose -f compose.prod.yaml up -d --wait postgres
 
-# 4. Restaura el volcado y despliega. Con la aplicación comprobada, borra pg18.dump.
+# 4. Restaura el volcado y despliega: deploy.sh reconstruye la imagen de copias con el cliente
+#    de la 19. Con la aplicación comprobada, borra pg18.dump.
 docker compose -f compose.prod.yaml exec -T postgres \
   sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' < pg18.dump
 ./deploy.sh ghcr.io/jaisato/mcp_fastmcp_demo@sha256:...
 ```
 
-- `docker compose build backup` hace falta: ni `up` ni `deploy.sh` reconstruyen una imagen que ya existe, y la de copias seguiría con el cliente y los scripts antiguos.
 - Si ya se desplegó y `postgres` no arranca, vuelve a la imagen anterior en el `compose.prod.yaml` del servidor con `sed -i 's/postgres:19-alpine/postgres:18-alpine/' compose.prod.yaml`, ejecuta `docker compose -f compose.prod.yaml up -d --wait postgres` y sigue desde el paso 1 (el paso 2 vuelve a dejar el fichero nuevo).
 - En local no hay nada que conservar: `make clean` y `make bootstrap` (ver [local-dev.md](local-dev.md#7-problemas-frecuentes)).
 
@@ -204,4 +204,5 @@ docker compose -f compose.prod.yaml exec -T postgres \
 - Métricas: `/metrics` bloqueado por Caddy; consúmelo desde red interna con `METRICS_TOKEN`.
 - Sentry: configura `SENTRY_DSN`.
 - Scheduler: configura `SCHEDULER_HEARTBEAT_URL` con Healthchecks.io o equivalente.
+- `docker compose -f compose.prod.yaml ps` marca `unhealthy` al `worker` si no llega a Redis y al `scheduler` si sus ticks fallan.
 - Uptime externo: monitoriza `https://DOMAIN/health`.

@@ -20,6 +20,7 @@ from app.auth.security import SYSTEM_PRINCIPAL
 from app.config import get_settings
 from app.context import AppContext, build_context, set_context
 from app.db.models import ReportRun, Schedule
+from app.jobs import liveness
 from app.logging_setup import configure_logging, get_logger
 from app.services.reports import enqueue_run
 from app.services.schedules import next_runs
@@ -76,10 +77,12 @@ async def _heartbeat(url: str | None) -> None:
 
 async def run_forever(ctx: AppContext, stop: asyncio.Event) -> None:
     interval = ctx.settings.scheduler_interval_seconds
+    alive_for = 3 * interval + 30  # margen para un tick lento antes de que el contenedor pase a unhealthy
     async with ctx.engine.connect() as lock_conn:
         while not stop.is_set():
             if await _try_lock(lock_conn):
                 break
+            liveness.beat(alive_for)  # en espera, pero vivo y con la base de datos accesible
             log.info("scheduler_standby", reason="otra instancia tiene el lock")
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), timeout=interval)
@@ -87,6 +90,7 @@ async def run_forever(ctx: AppContext, stop: asyncio.Event) -> None:
         while not stop.is_set():
             try:
                 await tick(ctx)
+                liveness.beat(alive_for)
                 await _heartbeat(ctx.settings.scheduler_heartbeat_url)
             except Exception:
                 log.exception("scheduler_tick_failed")

@@ -33,6 +33,7 @@ from collections.abc import AsyncIterator, Iterator  # noqa: E402
 from contextlib import asynccontextmanager  # noqa: E402
 from dataclasses import dataclass  # noqa: E402
 from datetime import UTC, datetime  # noqa: E402
+from pathlib import Path  # noqa: E402
 
 import httpx  # noqa: E402
 import pytest  # noqa: E402
@@ -41,9 +42,18 @@ import respx  # noqa: E402
 from app.config import Settings, get_settings  # noqa: E402
 from app.context import AppContext, build_context, set_context  # noqa: E402
 from app.db.models import Base  # noqa: E402
+from app.jobs import liveness  # noqa: E402
 from app.llm.providers import FakeProvider  # noqa: E402
 from app.storage.base import LocalStorage  # noqa: E402
 from tests.support import FakeGitHub, make_github  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def alive(tmp_path, monkeypatch) -> Path:
+    """El latido de worker y scheduler va al directorio del test, no al /tmp de la máquina."""
+    path = tmp_path / "alive"
+    monkeypatch.setattr(liveness, "ALIVE_FILE", path)
+    return path
 
 
 @pytest.fixture
