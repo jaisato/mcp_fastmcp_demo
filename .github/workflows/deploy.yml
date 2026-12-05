@@ -35,9 +35,18 @@ jobs:
     name: Desplegar
     # El despliegue automático solo tiene sentido con el entorno configurado: sin la variable DOMAIN
     # (ver docs/deploy.md) fallaría en cada push a main. El lanzamiento manual siempre se ejecuta.
+    #
+    # Origen del encadenado: este job usa los secretos de despliegue, y un `workflow_run` se dispara
+    # con cualquier ejecución de Release cuya rama se llame `main`, también la de un fork. Hoy Release
+    # solo corre con push, release y workflow_dispatch, pero la condición no debe depender de eso: se
+    # exige que la ejecución venga de un push hecho en este mismo repositorio. Un Release lanzado a
+    # mano ya no encadena despliegue; para eso está el workflow_dispatch de aquí.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && vars.DOMAIN != '')
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       vars.DOMAIN != '')
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'staging' }}
     steps:

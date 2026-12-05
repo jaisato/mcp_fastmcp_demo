@@ -27,3 +27,12 @@ def test_deploy_sh_construye_la_imagen_de_copias_antes_de_migrar():
     script = (ROOT / "deploy/scripts/deploy.sh").read_text()
     build = script.index('docker compose -f "$COMPOSE_FILE" build backup')
     assert build < script.index('docker compose -f "$COMPOSE_FILE" run --rm migrate')
+
+
+def test_el_despliegue_encadenado_exige_un_push_del_propio_repositorio():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text())
+    condition = " ".join(workflow["jobs"]["deploy"]["if"].split())
+    assert "github.event.workflow_run.event == 'push'" in condition
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in condition
+    used = [p for p in (ROOT / ".github/workflows").glob("*.yml") if "pull_request_target" in p.read_text()]
+    assert used == []

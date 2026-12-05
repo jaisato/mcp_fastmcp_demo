@@ -90,7 +90,7 @@ flowchart LR
 ## Cómo funcionan los despliegues
 
 - `release.yml` construye y publica la imagen runtime en GHCR.
-- `deploy.yml` despliega automáticamente a `staging` cuando el workflow `Release` termina correctamente en `main`.
+- `deploy.yml` despliega automáticamente a `staging` cuando termina correctamente un `Release` lanzado por un push a `main` de este repositorio. Un `Release` lanzado a mano no encadena despliegue.
 - `production` se despliega manualmente con `workflow_dispatch` y debe estar protegido por revisores en GitHub Environments.
 - `deploy.sh`:
   1. verifica que `/opt/repopulse/.env` exista y tenga modo `600`;
