@@ -104,6 +104,7 @@ services:
         condition: service_completed_successfully
     networks:
       - internal
+      - egress
     deploy:
       resources:
         limits:
@@ -138,6 +139,7 @@ services:
         condition: service_completed_successfully
     networks:
       - internal
+      - egress
     deploy:
       resources:
         limits:
@@ -229,12 +231,18 @@ services:
         condition: service_healthy
     networks:
       - internal
+      - egress
     logging: *default-logging
 
 networks:
+  # Proxy: caddy publica 80/443 y solo ve a `api`.
   web:
+  # Datos: postgres y redis no están en ninguna otra red, así que no tienen ruta al exterior.
   internal:
     internal: true
+  # Salida a internet de worker, scheduler y backup (GitHub, LLM, SMTP, S3 gestionado, latidos).
+  # Nadie publica puertos en ella y caddy no está. Sin esta red esos tres no resolvían ni un nombre.
+  egress:
 
 volumes:
   caddy_data:

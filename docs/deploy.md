@@ -21,7 +21,7 @@ flowchart LR
 ```
 
 - Solo `caddy` publica puertos (`80`, `443/tcp`, `443/udp`).
-- `api`, `worker`, `scheduler`, `migrate`, `postgres`, `redis` y `backup` viven en la red interna.
+- Tres redes. `internal` no tiene salida a internet: `postgres` y `redis` solo están en ella, y por ella les hablan los demás. `web` une Caddy con `api`. `egress` da salida a `worker`, `scheduler` y `backup` (GitHub, LLM, SMTP, S3, latidos); nadie publica puertos en ella y Caddy no está.
 - `/metrics` no se expone públicamente; debe consultarse desde la red interna usando `METRICS_TOKEN`.
 - Los secretos de aplicación viven únicamente en `/opt/repopulse/.env` con permisos `600`.
 
