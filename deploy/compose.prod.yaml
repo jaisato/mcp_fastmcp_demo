@@ -95,6 +95,15 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # La imagen trae el HEALTHCHECK HTTP de la API, que worker y scheduler no sirven: con él quedaban
+    # `unhealthy` y `up --wait` fallaba siempre. Aquí se mira el latido que escribe el propio proceso
+    # (app/jobs/liveness.py): la fecha del fichero es hasta cuándo se da por vivo.
+    healthcheck: &latido
+      test: ["CMD-SHELL", "[ \"$$(stat -c %Y /tmp/repopulse-alive)\" -gt \"$$(date +%s)\" ]"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
@@ -130,6 +139,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    healthcheck: *latido
     depends_on:
       postgres:
         condition: service_healthy

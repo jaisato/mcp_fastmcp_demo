@@ -22,6 +22,7 @@ flowchart LR
 
 - Solo `caddy` publica puertos (`80`, `443/tcp`, `443/udp`).
 - Tres redes. `internal` no tiene salida a internet: `postgres` y `redis` solo están en ella, y por ella les hablan los demás. `web` une Caddy con `api`. `egress` da salida a `worker`, `scheduler` y `backup` (GitHub, LLM, SMTP, S3, latidos); nadie publica puertos en ella y Caddy no está.
+- `worker` y `scheduler` no sirven HTTP: su healthcheck mira el latido que escriben en `/tmp/repopulse-alive` (el worker mientras Redis contesta, el scheduler tras cada tick correcto).
 - `/metrics` no se expone públicamente; debe consultarse desde la red interna usando `METRICS_TOKEN`.
 - Los secretos de aplicación viven únicamente en `/opt/repopulse/.env` con permisos `600`.
 
@@ -204,4 +205,5 @@ docker compose -f compose.prod.yaml exec -T postgres \
 - Métricas: `/metrics` bloqueado por Caddy; consúmelo desde red interna con `METRICS_TOKEN`.
 - Sentry: configura `SENTRY_DSN`.
 - Scheduler: configura `SCHEDULER_HEARTBEAT_URL` con Healthchecks.io o equivalente.
+- `docker compose -f compose.prod.yaml ps` marca `unhealthy` al `worker` si no llega a Redis y al `scheduler` si sus ticks fallan.
 - Uptime externo: monitoriza `https://DOMAIN/health`.
