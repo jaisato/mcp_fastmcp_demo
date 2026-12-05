@@ -21,3 +21,9 @@ def test_redes_de_produccion_aislan_los_datos_y_dan_salida_a_quien_la_necesita()
         assert "ports" not in services[name], name
     assert services["caddy"]["networks"] == ["web"]
     assert [name for name, service in services.items() if "ports" in service] == ["caddy"]
+
+
+def test_deploy_sh_construye_la_imagen_de_copias_antes_de_migrar():
+    script = (ROOT / "deploy/scripts/deploy.sh").read_text()
+    build = script.index('docker compose -f "$COMPOSE_FILE" build backup')
+    assert build < script.index('docker compose -f "$COMPOSE_FILE" run --rm migrate')
