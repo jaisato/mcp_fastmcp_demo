@@ -20,7 +20,10 @@ def _make_broker() -> AsyncBroker:
     settings = get_settings()
     if settings.jobs_backend == "inmemory" or not settings.redis_url:
         return InMemoryBroker(await_inplace=True)
-    return ListQueueBroker(settings.redis_url, queue_name="repopulse:reports")
+    # socket_timeout=None: el worker espera trabajo con un BRPOP sin plazo, y redis-py 8 corta por
+    # defecto cualquier lectura a los 5 s con un TimeoutError que taskiq-redis no captura. Con la cola
+    # vacía el proceso moría cada 5 s, y con él la tarea que estuviera en marcha.
+    return ListQueueBroker(settings.redis_url, queue_name="repopulse:reports", socket_timeout=None)
 
 
 broker: AsyncBroker = _make_broker()

@@ -11,6 +11,7 @@ import asyncio
 import os
 import subprocess
 import sys
+import uuid
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
@@ -23,6 +24,7 @@ from app.auth.ratelimit import RedisRateLimiter
 from app.auth.security import SYSTEM_PRINCIPAL
 from app.config import get_settings
 from app.context import build_context, set_context
+from app.jobs import broker as broker_module
 from app.jobs import scheduler
 from app.llm.providers import FakeProvider
 from app.services import reports as report_service
@@ -180,3 +182,19 @@ async def test_tick_con_skip_locked(real_ctx):
     first, second = await asyncio.gather(scheduler.tick(real_ctx), scheduler.tick(real_ctx))
     assert len(first) + len(second) == 1  # FOR UPDATE SKIP LOCKED evita duplicados
     assert len(enqueued) == 1
+
+
+async def test_el_worker_espera_trabajo_mas_de_cinco_segundos_sin_morir(monkeypatch):
+    # redis-py 8 corta cualquier lectura a los 5 s; el BRPOP del worker con la cola vacía moría ahí
+    # (redis.exceptions.TimeoutError) y se llevaba por delante la tarea en marcha.
+    settings = get_settings().model_copy(update={"jobs_backend": "redis", "redis_url": REDIS_URL})
+    monkeypatch.setattr(broker_module, "get_settings", lambda: settings)
+    queue = broker_module._make_broker()
+    queue.queue_name = f"it:{uuid.uuid4()}"
+    waiting = queue.listen()
+    try:
+        with pytest.raises(asyncio.TimeoutError):  # sigue esperando: el plazo que vence es el del test
+            await asyncio.wait_for(anext(waiting), timeout=6.5)
+    finally:
+        await waiting.aclose()
+        await queue.shutdown()
