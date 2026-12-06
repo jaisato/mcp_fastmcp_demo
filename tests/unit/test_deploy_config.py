@@ -126,3 +126,57 @@ def test_gate_pregunta_por_el_job_de_imagen_con_el_nombre_que_tiene_en_release()
     release = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
     (step,) = DEPLOY_YML["jobs"]["gate"]["steps"]
     assert f'select(.name == "{release["jobs"]["image"]["name"]}")' in step["run"]
+
+
+def _server(tmp_path: Path, env_file: str) -> Path:
+    """Un /opt/repopulse de mentira: los scripts del repo (con su WORKDIR apuntando aquí) y un `docker` falso."""
+    server = tmp_path / "srv"
+    server.mkdir()
+    for name in ("deploy.sh", "compose.sh"):
+        text = (
+            (ROOT / "deploy/scripts" / name)
+            .read_text()
+            .replace('WORKDIR="/opt/repopulse"', f'WORKDIR="{server}"')
+        )
+        (server / name).write_text(text)
+    (server / ".env").write_text(env_file)
+    (server / ".env").chmod(0o600)
+    return server
+
+
+def test_compose_sh_usa_siempre_la_imagen_desplegada(tmp_path):
+    docker_log = _stub(tmp_path, "docker")
+    server = _server(tmp_path, "SECRET_KEY=x\n")
+    sin_desplegar = _run(["bash", str(server / "compose.sh"), "ps"], tmp_path)
+    assert (
+        sin_desplegar.returncode == 1
+        and ".deployed_image" in sin_desplegar.stderr
+        and not docker_log.exists()
+    )
+    (server / ".deployed_image").write_text("ghcr.io/x/y:desplegada\n")
+    # Ni un IMAGE que quedara exportado en la sesión cambia la imagen sobre la que actúa la orden.
+    result = _run(
+        ["bash", str(server / "compose.sh"), "up", "-d", "--wait"], tmp_path, IMAGE="ghcr.io/x/y:otra"
+    )
+    assert result.returncode == 0, result.stderr
+    assert docker_log.read_text() == "ghcr.io/x/y:desplegada|compose -f compose.prod.yaml up -d --wait\n"
+
+
+def test_deploy_sh_rechaza_un_env_con_image(tmp_path):
+    # Con IMAGE en .env, un `docker compose` a mano cambiaba la aplicación a esa imagen sin avisar.
+    docker_log = _stub(tmp_path, "docker")
+    server = _server(tmp_path, "SECRET_KEY=x\nIMAGE=ghcr.io/x/y:vieja\n")
+    result = _run(["bash", str(server / "deploy.sh"), "ghcr.io/x/y:nueva"], tmp_path, cwd=server)
+    assert result.returncode == 1 and ".env no debe definir IMAGE" in result.stdout
+    assert not docker_log.exists() and not (server / ".deployed_image").exists()
+    assert "\nIMAGE=" not in "\n" + (ROOT / "deploy/.env.prod.example").read_text()
+
+
+def test_deploy_sh_apunta_la_imagen_que_luego_usa_compose_sh(tmp_path):
+    docker_log = _stub(tmp_path, "docker")
+    server = _server(tmp_path, "SECRET_KEY=x\n")
+    result = _run(["bash", str(server / "deploy.sh"), "ghcr.io/x/y:nueva"], tmp_path, cwd=server)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (server / ".deployed_image").read_text() == "ghcr.io/x/y:nueva\n"
+    _run(["bash", str(server / "compose.sh"), "ps"], tmp_path)
+    assert docker_log.read_text().splitlines()[-1] == "ghcr.io/x/y:nueva|compose -f compose.prod.yaml ps"

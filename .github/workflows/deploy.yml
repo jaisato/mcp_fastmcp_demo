@@ -119,8 +119,9 @@ jobs:
           scp deploy/compose.prod.yaml deploy/Caddyfile "$SSH_USER@$SSH_HOST:/opt/repopulse/"
           scp deploy/scripts/deploy.sh "$SSH_USER@$SSH_HOST:/opt/repopulse/deploy.sh"
           scp deploy/scripts/rollback.sh "$SSH_USER@$SSH_HOST:/opt/repopulse/rollback.sh"
+          scp deploy/scripts/compose.sh "$SSH_USER@$SSH_HOST:/opt/repopulse/compose.sh"
           scp -r deploy/backup "$SSH_USER@$SSH_HOST:/opt/repopulse/"
-          ssh "$SSH_USER@$SSH_HOST" "chmod +x /opt/repopulse/deploy.sh /opt/repopulse/rollback.sh /opt/repopulse/backup/*.sh"
+          ssh "$SSH_USER@$SSH_HOST" "chmod +x /opt/repopulse/deploy.sh /opt/repopulse/rollback.sh /opt/repopulse/compose.sh /opt/repopulse/backup/*.sh"
 
       - name: Ejecutar despliegue remoto
         env:
