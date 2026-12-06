@@ -53,16 +53,18 @@ def _usable_channel(raw: dict[str, Any], ctx: AppContext) -> tuple[Channel | Non
 
     Un canal que no se descifra (cambió FERNET_KEY/SECRET_KEY) o que ya no valida (guardado antes de
     endurecer la validación) lanzaba al preparar la entrega: no se entregaba por ningún canal de la
-    programación, tampoco por los sanos, ni quedaba registro. El motivo no lleva el valor rechazado: el
-    texto de un ValidationError incluye la entrada, que aquí es el secreto ya descifrado (URL o firma).
+    programación, tampoco por los sanos, ni quedaba registro. El motivo solo lleva textos fijos, el campo
+    y el tipo de error: la entrada es el secreto ya descifrado (URL o firma), y el mensaje del validador
+    también puede llevar trozos de ella aunque se pida sin la entrada (con ``https://[token]/hook``,
+    urlsplit dice "'token' does not appear to be an IPv4 or IPv6 address").
     """
     try:
         return decrypt_channel(raw, ctx.secret_box), None
     except ValidationError as exc:
-        error = exc.errors(include_url=False, include_input=False)[0]
+        error = exc.errors(include_url=False, include_input=False, include_context=False)[0]
         where = ".".join(str(part) for part in error.get("loc", ()))
-        return None, f"El canal guardado ya no es válido ({where}): {error['msg']}; edita la programación"
-    except ValueError as exc:  # SecretBox.decrypt: InvalidToken
+        return None, f"El canal guardado ya no es válido ({where}: {error['type']}); edita la programación"
+    except ValueError as exc:  # SecretBox.decrypt: InvalidToken, con un texto fijo
         return None, str(exc)
 
 

@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+import structlog
 from sqlalchemy import select
 
 from app.auth.security import SYSTEM_PRINCIPAL
@@ -378,6 +379,27 @@ async def test_un_canal_inservible_no_impide_entregar_por_los_demas(ctx, fake_gi
     async with ctx.sessionmaker() as session:
         stored = await report_service.get_run(session, run.id)
         assert [d.status for d in stored.deliveries] == ["failed", "failed", "failed", "sent"]
+
+
+async def test_un_canal_con_la_url_mal_formada_no_filtra_el_secreto(ctx, fake_github):
+    """El mensaje de un validador puede llevar trozos del secreto aunque se pida sin la entrada: con
+    ``https://[secret-token]/hook``, urlsplit dice "'secret-token' does not appear to be an IPv4...".
+    Ni ``last_error`` (lo que muestra el detalle del informe) ni el log pueden copiarlo, y describir el
+    webhook para la entrega no puede lanzar con él."""
+    run = await _create(ctx, kind="repo_health", params={"repository": FULL}, formats=["pdf"])
+    await report_service.execute_run(ctx, run.id)
+    malformed = ctx.secret_box.encrypt("https://[secret-token]/hook")
+    channels = [{"type": "slack", "webhook_url": malformed}, {"type": "webhook", "url": malformed}]
+    with structlog.testing.capture_logs() as logs:
+        results = await deliveries.deliver_run(ctx, run.id, channels=channels, base_delay=0)
+    assert [(d.channel, d.status) for d in results] == [("slack", "failed"), ("webhook", "failed")]
+    assert [d.attempts for d in results] == [0, 0]
+    assert all("url" in d.last_error and "value_error" in d.last_error for d in results)
+    assert [e["event"] for e in logs].count("delivery_channel_unusable") == 2
+    async with ctx.sessionmaker() as session:
+        stored = (await report_service.get_run(session, run.id)).deliveries
+    shown = repr([(d.target, d.last_error) for d in stored]) + repr(logs)
+    assert "secret-token" not in shown
 
 
 async def test_entregas_de_run_no_terminado(ctx):
