@@ -41,6 +41,7 @@ class WebhookChannel(BaseModel):
             raise ValueError("La URL del webhook debe ser http(s) y absoluta")
         if parts.username or parts.password:
             raise ValueError("La URL del webhook no puede incluir credenciales")
+        _ = parts.port  # ValueError si el puerto no es un número: aquí, al guardar, y no al entregar
         return value
 
 
@@ -52,7 +53,8 @@ class SlackChannel(BaseModel):
     @classmethod
     def _v_url(cls, value: str) -> str:
         parts = urlsplit(value)
-        if parts.scheme != "https" or parts.hostname != "hooks.slack.com":
+        # parts.port también lanza si el puerto no es un número: aquí, al guardar, y no al entregar.
+        if parts.scheme != "https" or parts.hostname != "hooks.slack.com" or parts.port not in (None, 443):
             raise ValueError("El webhook de Slack debe ser https://hooks.slack.com/...")
         return value
 
@@ -147,8 +149,11 @@ def describe_channel(data: dict[str, Any], box: SecretBox | None = None) -> str:
                 url = box.decrypt(url)
             except ValueError:
                 url = ""
-        host = urlsplit(url).hostname or "?"
-        return f"webhook → {host}"
+        try:
+            host = urlsplit(url).hostname
+        except ValueError:  # URL guardada mal formada; el texto del error lleva trozos de ella
+            host = None
+        return f"webhook → {host or '?'}"
     if kind == "slack":
         return "slack → hooks.slack.com"
     if kind == "email":

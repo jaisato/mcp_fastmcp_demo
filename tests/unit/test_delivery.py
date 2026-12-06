@@ -58,6 +58,9 @@ def test_validacion_de_canales():
         {"type": "webhook", "url": "ftp://x"},
         {"type": "webhook", "url": "https://user:pass@x.example"},
         {"type": "slack", "webhook_url": "https://evil.example"},
+        # Un puerto que no es un número fallaba después, al entregar, con el texto del puerto en last_error.
+        {"type": "webhook", "url": "https://x.example:tok/h"},
+        {"type": "slack", "webhook_url": "https://hooks.slack.com:tok/services/T/B/X"},
         {"type": "email", "to": ["no-es-email"]},
         {"type": "github_issue", "repository": "../x", "issue_number": 1},
         {"type": "github_release", "repository": "o/r", "tag": "../x"},

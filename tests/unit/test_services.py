@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+import structlog
 from sqlalchemy import select
 
 from app.auth.security import SYSTEM_PRINCIPAL
@@ -278,6 +279,45 @@ async def test_programaciones_y_scheduler(ctx, fake_github):
             await schedules.get_schedule(session, schedule.id)
 
 
+async def test_un_cron_guardado_que_ya_no_se_puede_planificar_no_bloquea_el_scheduler(ctx, fake_github):
+    """Lanzaba fuera del bucle antes del commit: ninguna programación vencida recibía su ejecución, nunca."""
+    enqueued: list[uuid.UUID] = []
+
+    async def capture(run_id: uuid.UUID) -> None:
+        enqueued.append(run_id)
+
+    ctx.enqueue = capture
+    due = datetime.now(UTC) - timedelta(minutes=1)
+    async with ctx.sessionmaker() as session:
+        # Guardada sin pasar por validate_cron (p. ej. antes de que el alta la rechazara con 422).
+        broken = Schedule(
+            name="31 de febrero", kind="repo_health", params={"repository": FULL}, cron="0 0 31 2 *",
+            timezone="UTC", formats=["markdown"], channels=[], next_run_at=due,
+        )  # fmt: skip
+        healthy = Schedule(
+            name="Cada hora", kind="repo_health", params={"repository": FULL}, cron="0 * * * *",
+            timezone="UTC", formats=["markdown"], channels=[], next_run_at=due,
+        )  # fmt: skip
+        session.add_all([broken, healthy])
+        await session.commit()
+
+    created = await scheduler.tick(ctx)
+    assert len(created) == 2 and created == enqueued
+    assert await scheduler.tick(ctx) == []  # la rota ya no se reclama en cada tick
+    async with ctx.sessionmaker() as session:
+        broken_now = await session.get(Schedule, broken.id)
+        healthy_now = await session.get(Schedule, healthy.id)
+        assert broken_now.next_run_at is None and broken_now.enabled
+        assert broken_now.last_run_id in created
+        assert healthy_now.next_run_at is not None and healthy_now.last_run_id in created
+        assert schedules.schedule_to_dict(broken_now)["next_run_at"] is None
+        # Corregir el cron vuelve a planificarla.
+        fixed = await schedules.update_schedule(
+            session, ctx.secret_box, broken.id, actor="t", cron="0 0 28 2 *"
+        )
+        assert fixed.next_run_at is not None
+
+
 async def test_run_forever_se_detiene(ctx):
     ctx.settings.scheduler_interval_seconds = 0.01
     stop = asyncio.Event()
@@ -314,6 +354,52 @@ async def test_entregas_con_reintentos(ctx, fake_github):
     assert statuses == [("webhook", "sent", 2), ("webhook", "failed", 3), ("email", "failed", 3)]
     assert "SMTP" in results[2].last_error
     assert await deliveries.deliver_run(ctx, run.id, channels=[]) == []
+
+
+async def test_un_canal_inservible_no_impide_entregar_por_los_demas(ctx, fake_github):
+    """Un canal que no se descifra o que ya no valida lanzaba antes de entregar nada y sin dejar registro."""
+    fake_github.router.post("https://hooks.example.test/ok").respond(200)
+    run = await _create(ctx, kind="repo_health", params={"repository": FULL}, formats=["pdf"])
+    await report_service.execute_run(ctx, run.id)
+    leaked = "https://hooks.example.test/secreto-que-no-debe-salir"
+    channels = [
+        {"type": "webhook", "url": "enc:v1:no-se-puede-descifrar"},  # cambió FERNET_KEY/SECRET_KEY
+        {"type": "webhook", "url": ctx.secret_box.encrypt(leaked.replace("https", "ftp"))},  # ya no valida
+        {"type": "teams", "url": "https://example.test"},  # tipo que ya no existe
+        {"type": "webhook", "url": ctx.secret_box.encrypt("https://hooks.example.test/ok")},
+    ]
+    results = await deliveries.deliver_run(ctx, run.id, channels=channels, base_delay=0)
+    statuses = [(d.channel, d.status, d.attempts) for d in results]
+    assert statuses == [("webhook", "failed", 0), ("webhook", "failed", 0), ("teams", "failed", 0),
+                        ("webhook", "sent", 1)]  # fmt: skip
+    assert "descifrar" in results[0].last_error
+    assert "url" in results[1].last_error and "secreto" not in results[1].last_error
+    assert "secreto" not in results[1].target
+    assert results[2].last_error
+    async with ctx.sessionmaker() as session:
+        stored = await report_service.get_run(session, run.id)
+        assert [d.status for d in stored.deliveries] == ["failed", "failed", "failed", "sent"]
+
+
+async def test_un_canal_con_la_url_mal_formada_no_filtra_el_secreto(ctx, fake_github):
+    """El mensaje de un validador puede llevar trozos del secreto aunque se pida sin la entrada: con
+    ``https://[secret-token]/hook``, urlsplit dice "'secret-token' does not appear to be an IPv4...".
+    Ni ``last_error`` (lo que muestra el detalle del informe) ni el log pueden copiarlo, y describir el
+    webhook para la entrega no puede lanzar con él."""
+    run = await _create(ctx, kind="repo_health", params={"repository": FULL}, formats=["pdf"])
+    await report_service.execute_run(ctx, run.id)
+    malformed = ctx.secret_box.encrypt("https://[secret-token]/hook")
+    channels = [{"type": "slack", "webhook_url": malformed}, {"type": "webhook", "url": malformed}]
+    with structlog.testing.capture_logs() as logs:
+        results = await deliveries.deliver_run(ctx, run.id, channels=channels, base_delay=0)
+    assert [(d.channel, d.status) for d in results] == [("slack", "failed"), ("webhook", "failed")]
+    assert [d.attempts for d in results] == [0, 0]
+    assert all("url" in d.last_error and "value_error" in d.last_error for d in results)
+    assert [e["event"] for e in logs].count("delivery_channel_unusable") == 2
+    async with ctx.sessionmaker() as session:
+        stored = (await report_service.get_run(session, run.id)).deliveries
+    shown = repr([(d.target, d.last_error) for d in stored]) + repr(logs)
+    assert "secret-token" not in shown
 
 
 async def test_entregas_de_run_no_terminado(ctx):
