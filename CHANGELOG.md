@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.1](https://github.com/jaisato/mcp_fastmcp_demo/compare/repopulse-v0.2.0...repopulse-v0.2.1) (2026-12-06)
+
+
+### 🐛 Correcciones
+
+* **deploy:** Deploy solo despliega lo que Release publica y las órdenes manuales usan la imagen desplegada ([#57](https://github.com/jaisato/mcp_fastmcp_demo/issues/57)) ([acc1aa0](https://github.com/jaisato/mcp_fastmcp_demo/commit/acc1aa05be9423298d53cdc0a4801073eeffc8f9))
+* **deploy:** Postgres 19 en compose, producción e imagen de copias, y copias que vuelven a ejecutarse ([#52](https://github.com/jaisato/mcp_fastmcp_demo/issues/52)) [skip ci] ([9327d2e](https://github.com/jaisato/mcp_fastmcp_demo/commit/9327d2e0ba67c8e0174605953bda2458ba89a836))
+* **deploy:** producción arranca sana (red de salida, healthcheck de worker y scheduler, copias reconstruidas) y el worker deja de morir en reposo ([#53](https://github.com/jaisato/mcp_fastmcp_demo/issues/53)) [skip ci] ([8352d1d](https://github.com/jaisato/mcp_fastmcp_demo/commit/8352d1d5743231aa5ab182af050abefa5db1311e))
+* **github:** seguir las redirecciones de repos renombrados y no tomar una 301 por el repositorio (+4) ([#40](https://github.com/jaisato/mcp_fastmcp_demo/issues/40)) [skip ci] ([30b6d1b](https://github.com/jaisato/mcp_fastmcp_demo/commit/30b6d1b0b944eaa7a20aae1837e51a75a2e2146a))
+* **llm:** un resumen cortado por max_tokens o rechazado por el modelo ya no se publica ([52b3eb2](https://github.com/jaisato/mcp_fastmcp_demo/commit/52b3eb2e11e5dd93cb3d149bd454a14ba208038c))
+* purga de ventanas cerradas en el limitador en memoria y cota de tamaño antes de decodificar base64 ([0c93c4d](https://github.com/jaisato/mcp_fastmcp_demo/commit/0c93c4d5d5b51306c720bc6a8a2212c4882f0f59))
+* **scheduler:** una programación cuyo cron ya no se puede planificar no bloquea a las demás (+3) ([#56](https://github.com/jaisato/mcp_fastmcp_demo/issues/56)) ([9e7a6ab](https://github.com/jaisato/mcp_fastmcp_demo/commit/9e7a6abf7653808c92511ec238c49ce9a016ca0a))
+* **schedules:** un cron sin ninguna fecha posible (31 de febrero) da 422 en vez de 500 ([30a4838](https://github.com/jaisato/mcp_fastmcp_demo/commit/30a4838fe3906a248fb9a5d2d26d862ae91ed705))
+* **security:** la conversión documental corre en un proceso con plazo (Markdown cuadrático) (+2) ([#41](https://github.com/jaisato/mcp_fastmcp_demo/issues/41)) [skip ci] ([472409b](https://github.com/jaisato/mcp_fastmcp_demo/commit/472409becf89e0e4ddf052debe0b1ab52001a342))
+
 ## [0.2.0](https://github.com/jaisato/mcp_fastmcp_demo/compare/repopulse-v0.1.0...repopulse-v0.2.0) (2026-10-15)
 
 
