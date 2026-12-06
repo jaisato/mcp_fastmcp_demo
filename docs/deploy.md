@@ -57,7 +57,7 @@ flowchart LR
    ```bash
    scp deploy/compose.prod.yaml deploy/Caddyfile deploy/.env.prod.example deploy@HOST:/opt/repopulse/
    scp -r deploy/backup deploy@HOST:/opt/repopulse/
-   scp deploy/scripts/deploy.sh deploy/scripts/rollback.sh deploy@HOST:/opt/repopulse/
+   scp deploy/scripts/deploy.sh deploy/scripts/rollback.sh deploy/scripts/compose.sh deploy@HOST:/opt/repopulse/
    ```
 
 5. En el servidor, crea `.env` a partir del ejemplo:
@@ -84,13 +84,13 @@ flowchart LR
 
    ```bash
    cd /opt/repopulse
-   docker compose -f compose.prod.yaml run --rm api python -m app.cli create-admin --email admin@example.com
+   ./compose.sh run --rm api python -m app.cli create-admin --email admin@example.com
    ```
 
 ## Cómo funcionan los despliegues
 
 - `release.yml` construye y publica la imagen runtime en GHCR.
-- `deploy.yml` despliega automáticamente a `staging` cuando termina correctamente un `Release` lanzado por un push a `main` de este repositorio. Un `Release` lanzado a mano no encadena despliegue.
+- `deploy.yml` despliega automáticamente a `staging` cuando termina correctamente un `Release` lanzado por un push a `main` de este repositorio y ese `Release` ha publicado imagen. Un push normal solo actualiza la release PR: `Deploy` termina entonces sin desplegar. Un `Release` lanzado a mano no encadena despliegue.
 - `production` se despliega manualmente con `workflow_dispatch` y debe estar protegido por revisores en GitHub Environments.
 - `deploy.sh`:
   1. verifica que `/opt/repopulse/.env` exista y tenga modo `600`;
@@ -101,6 +101,7 @@ flowchart LR
   6. levanta los servicios con `--wait`;
   7. comprueba `/ready` dentro del contenedor `api`;
   8. escribe `.deployed_image` y `deploy-history.log`.
+- Las órdenes manuales van con `./compose.sh`, que es `docker compose -f compose.prod.yaml` con la imagen de `.deployed_image`. `.env` no define `IMAGE`: así un `docker compose` a secas se niega a actuar en vez de cambiar la aplicación a otra imagen.
 
 ## Rollbacks
 
@@ -138,7 +139,7 @@ Las migraciones deben seguir la estrategia expand/contract: primero añadir estr
 - `GITHUB_TOKEN`, S3, SMTP y LLM: rota primero en el proveedor, actualiza `/opt/repopulse/.env`, luego despliega o reinicia:
 
   ```bash
-  docker compose -f compose.prod.yaml up -d --remove-orphans --wait
+  ./compose.sh up -d --remove-orphans --wait
   ```
 
 ## Backups y restore drill
@@ -152,11 +153,11 @@ Drill de restauración recomendado en `staging`:
 
 ```bash
 cd /opt/repopulse
-docker compose -f compose.prod.yaml stop api worker scheduler
-docker compose -f compose.prod.yaml run --rm \
+./compose.sh stop api worker scheduler
+./compose.sh run --rm \
   -e CONFIRM_RESTORE=yes \
   backup restore.sh prod/db-YYYYmmddTHHMMSSZ.dump
-docker compose -f compose.prod.yaml up -d --wait
+./compose.sh up -d --wait
 ```
 
 ## Subir de versión mayor de Postgres
@@ -173,27 +174,27 @@ El volcado se saca con el `pg_dump` del propio contenedor `postgres` y se queda 
 cd /opt/repopulse
 
 # 1. Con la 18 todavía en marcha: para la aplicación y vuelca la base a un fichero.
-docker compose -f compose.prod.yaml stop api worker scheduler
-docker compose -f compose.prod.yaml exec -T postgres \
+./compose.sh stop api worker scheduler
+./compose.sh exec -T postgres \
   sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > pg18.dump && echo "volcado correcto"
 #    No sigas si no sale «volcado correcto». Copia pg18.dump fuera del servidor antes de
 #    continuar: desde el paso 3 es la única copia de los datos.
 
 # 2. Para todo y copia los ficheros nuevos (los scp del paso 4 de «Provisioning inicial»).
-docker compose -f compose.prod.yaml down
+./compose.sh down
 
 # 3. Borra el volumen de la 18 y arranca el servidor nuevo, vacío.
 docker volume rm repopulse_pgdata
-docker compose -f compose.prod.yaml up -d --wait postgres
+./compose.sh up -d --wait postgres
 
 # 4. Restaura el volcado y despliega: deploy.sh reconstruye la imagen de copias con el cliente
 #    de la 19. Con la aplicación comprobada, borra pg18.dump.
-docker compose -f compose.prod.yaml exec -T postgres \
+./compose.sh exec -T postgres \
   sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' < pg18.dump
 ./deploy.sh ghcr.io/jaisato/mcp_fastmcp_demo@sha256:...
 ```
 
-- Si ya se desplegó y `postgres` no arranca, vuelve a la imagen anterior en el `compose.prod.yaml` del servidor con `sed -i 's/postgres:19-alpine/postgres:18-alpine/' compose.prod.yaml`, ejecuta `docker compose -f compose.prod.yaml up -d --wait postgres` y sigue desde el paso 1 (el paso 2 vuelve a dejar el fichero nuevo).
+- Si ya se desplegó y `postgres` no arranca, vuelve a la imagen anterior en el `compose.prod.yaml` del servidor con `sed -i 's/postgres:19-alpine/postgres:18-alpine/' compose.prod.yaml`, ejecuta `./compose.sh up -d --wait postgres` y sigue desde el paso 1 (el paso 2 vuelve a dejar el fichero nuevo).
 - En local no hay nada que conservar: `make clean` y `make bootstrap` (ver [local-dev.md](local-dev.md#7-problemas-frecuentes)).
 
 ## Observabilidad
@@ -204,5 +205,5 @@ docker compose -f compose.prod.yaml exec -T postgres \
 - Métricas: `/metrics` bloqueado por Caddy; consúmelo desde red interna con `METRICS_TOKEN`.
 - Sentry: configura `SENTRY_DSN`.
 - Scheduler: configura `SCHEDULER_HEARTBEAT_URL` con Healthchecks.io o equivalente.
-- `docker compose -f compose.prod.yaml ps` marca `unhealthy` al `worker` si no llega a Redis y al `scheduler` si sus ticks fallan.
+- `./compose.sh ps` marca `unhealthy` al `worker` si no llega a Redis y al `scheduler` si sus ticks fallan.
 - Uptime externo: monitoriza `https://DOMAIN/health`.

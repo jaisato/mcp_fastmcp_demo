@@ -7,33 +7,35 @@ Este runbook recoge las acciones habituales para operar RepoPulse en los VPS de 
 ```bash
 ssh deploy@HOST
 cd /opt/repopulse
-docker compose -f compose.prod.yaml ps
+./compose.sh ps
 ```
 
-No edites secretos fuera de `/opt/repopulse/.env`; el fichero debe mantener permisos `600`.
+`./compose.sh` es `docker compose -f compose.prod.yaml` con la imagen desplegada: la lee en cada llamada de `.deployed_image`, donde la dejan `deploy.sh` y `rollback.sh`. No uses `docker compose` a secas: sin `IMAGE` se niega a actuar, y con un `IMAGE` exportado en la sesión un `up` cambiaría la aplicación a esa imagen sin avisar.
+
+No edites secretos fuera de `/opt/repopulse/.env`; el fichero debe mantener permisos `600`. `.env` no define `IMAGE` (`deploy.sh` lo rechaza si lo hace).
 
 ## Hoja rápida de comandos
 
 ```bash
 # Estado general
-docker compose -f compose.prod.yaml ps
+./compose.sh ps
 
 # Logs
-docker compose -f compose.prod.yaml logs --tail=200 api
-docker compose -f compose.prod.yaml logs --tail=200 worker
-docker compose -f compose.prod.yaml logs --tail=200 scheduler
+./compose.sh logs --tail=200 api
+./compose.sh logs --tail=200 worker
+./compose.sh logs --tail=200 scheduler
 
 # Salud interna
-docker compose -f compose.prod.yaml exec -T api curl -fsS http://127.0.0.1:8080/ready
+./compose.sh exec -T api curl -fsS http://127.0.0.1:8080/ready
 
 # Reiniciar servicios de aplicación
-docker compose -f compose.prod.yaml up -d --remove-orphans --wait api worker scheduler
+./compose.sh up -d --remove-orphans --wait api worker scheduler
 
 # Escalar workers
-docker compose -f compose.prod.yaml up -d --scale worker=3
+./compose.sh up -d --scale worker=3
 
 # Reintentar entregas
-docker compose -f compose.prod.yaml run --rm api python -m app.cli deliver <run_id>
+./compose.sh run --rm api python -m app.cli deliver <run_id>
 ```
 
 ## API caída
@@ -41,15 +43,15 @@ docker compose -f compose.prod.yaml run --rm api python -m app.cli deliver <run_
 Síntomas:
 
 - `https://DOMAIN/health` falla.
-- `docker compose ps` muestra `api` unhealthy o reiniciando.
+- `./compose.sh ps` muestra `api` unhealthy o reiniciando.
 
 Diagnóstico:
 
 ```bash
-docker compose -f compose.prod.yaml ps
-docker compose -f compose.prod.yaml logs --tail=300 api
-docker compose -f compose.prod.yaml logs --tail=100 postgres redis
-docker compose -f compose.prod.yaml exec -T api curl -v http://127.0.0.1:8080/ready
+./compose.sh ps
+./compose.sh logs --tail=300 api
+./compose.sh logs --tail=100 postgres redis
+./compose.sh exec -T api curl -v http://127.0.0.1:8080/ready
 ```
 
 Acciones:
@@ -60,7 +62,7 @@ Acciones:
 
    ```bash
    chmod 600 .env
-   docker compose -f compose.prod.yaml up -d --remove-orphans --wait
+   ./compose.sh up -d --remove-orphans --wait
    ```
 
 ## Worker atascado o cola acumulada
@@ -68,9 +70,9 @@ Acciones:
 Diagnóstico:
 
 ```bash
-docker compose -f compose.prod.yaml logs --tail=300 worker
-docker compose -f compose.prod.yaml exec redis valkey-cli llen repopulse:reports
-docker compose -f compose.prod.yaml exec redis valkey-cli info memory
+./compose.sh logs --tail=300 worker
+./compose.sh exec redis valkey-cli llen repopulse:reports
+./compose.sh exec redis valkey-cli info memory
 ```
 
 Acciones:
@@ -78,14 +80,14 @@ Acciones:
 1. Escala temporalmente workers:
 
    ```bash
-   docker compose -f compose.prod.yaml up -d --scale worker=3
+   ./compose.sh up -d --scale worker=3
    ```
 
 2. Revisa errores de S3, GitHub o LLM en logs.
 3. Si un run quedó inconsistente, reintenta entregas:
 
    ```bash
-   docker compose -f compose.prod.yaml run --rm api python -m app.cli deliver <run_id>
+   ./compose.sh run --rm api python -m app.cli deliver <run_id>
    ```
 
 ## Programación sin próxima ejecución o canal de entrega inservible
@@ -109,7 +111,7 @@ Acciones:
    ```bash
    nano .env
    chmod 600 .env
-   docker compose -f compose.prod.yaml up -d --remove-orphans --wait
+   ./compose.sh up -d --remove-orphans --wait
    ```
 
 ## Fallos de LLM
@@ -119,7 +121,7 @@ RepoPulse debe degradar a resumen determinista si `LLM_PROVIDER=none` o si el pr
 Diagnóstico:
 
 ```bash
-docker compose -f compose.prod.yaml logs --tail=300 worker | grep -i "llm\|openai\|anthropic\|azure"
+./compose.sh logs --tail=300 worker | grep -i "llm\|openai\|anthropic\|azure"
 ```
 
 Acciones:
@@ -138,8 +140,8 @@ Síntomas:
 Diagnóstico:
 
 ```bash
-docker compose -f compose.prod.yaml logs --tail=300 api worker | grep -i "s3\|storage"
-docker compose -f compose.prod.yaml run --rm api python - <<'PY'
+./compose.sh logs --tail=300 api worker | grep -i "s3\|storage"
+./compose.sh run --rm api python - <<'PY'
 from app.config import get_settings
 s = get_settings()
 print(s.s3_endpoint_url, s.s3_bucket, bool(s.s3_access_key_id), bool(s.s3_secret_access_key))
@@ -159,7 +161,7 @@ Diagnóstico:
 ```bash
 df -h
 docker system df
-docker compose -f compose.prod.yaml logs --tail=50 postgres
+./compose.sh logs --tail=50 postgres
 ```
 
 Acciones:
@@ -167,7 +169,7 @@ Acciones:
 ```bash
 docker image prune -f --filter "until=168h"
 docker builder prune -f --filter "until=168h"
-docker compose -f compose.prod.yaml logs --tail=1 >/dev/null
+./compose.sh logs --tail=1 >/dev/null
 ```
 
 Si el volumen de Postgres crece, aumenta disco o depura datos desde la aplicación; no borres ficheros dentro de `pgdata` manualmente.
@@ -177,7 +179,7 @@ Si el volumen de Postgres crece, aumenta disco o depura datos desde la aplicaci�
 Diagnóstico:
 
 ```bash
-docker compose -f compose.prod.yaml logs --tail=300 caddy
+./compose.sh logs --tail=300 caddy
 dig +short DOMAIN
 curl -v https://DOMAIN/health
 ```
@@ -190,7 +192,7 @@ Acciones:
 4. Reinicia Caddy:
 
    ```bash
-   docker compose -f compose.prod.yaml up -d caddy
+   ./compose.sh up -d caddy
    ```
 
 ## Rotación de API keys
@@ -198,7 +200,7 @@ Acciones:
 Crear una nueva:
 
 ```bash
-docker compose -f compose.prod.yaml run --rm api \
+./compose.sh run --rm api \
   python -m app.cli create-api-key --email usuario@example.com --name rotacion-YYYYMM --scopes read,write,mcp
 ```
 
@@ -209,7 +211,7 @@ Entrega la clave por un canal seguro y revoca la anterior desde la interfaz o pr
 Listar backups:
 
 ```bash
-docker compose -f compose.prod.yaml run --rm backup sh -c '
+./compose.sh run --rm backup sh -c '
   export AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"
   export AWS_DEFAULT_REGION="${BACKUP_S3_REGION:-us-east-1}"
   aws s3 ls "s3://$BACKUP_S3_BUCKET/${BACKUP_PREFIX:-prod}/" --recursive --endpoint-url "$BACKUP_S3_ENDPOINT_URL"'
@@ -220,17 +222,17 @@ Las comillas simples importan: las variables `BACKUP_*` solo existen dentro del 
 Copia a demanda, sin esperar a la de las 03:15 UTC:
 
 ```bash
-docker compose -f compose.prod.yaml run --rm backup backup.sh
+./compose.sh run --rm backup backup.sh
 ```
 
 Restaurar en una ventana de mantenimiento:
 
 ```bash
-docker compose -f compose.prod.yaml stop api worker scheduler
-docker compose -f compose.prod.yaml run --rm \
+./compose.sh stop api worker scheduler
+./compose.sh run --rm \
   -e CONFIRM_RESTORE=yes \
   backup restore.sh prod/db-YYYYmmddTHHMMSSZ.dump
-docker compose -f compose.prod.yaml up -d --wait
+./compose.sh up -d --wait
 ```
 
 ## Postgres no arranca tras subir de versión

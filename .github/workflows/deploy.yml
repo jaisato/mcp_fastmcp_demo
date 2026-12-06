@@ -26,21 +26,18 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: deploy-${{ inputs.environment || 'staging' }}
-  cancel-in-progress: false
-
 jobs:
-  deploy:
-    name: Desplegar
+  gate:
+    name: ¿Hay imagen que desplegar?
     # El despliegue automático solo tiene sentido con el entorno configurado: sin la variable DOMAIN
     # (ver docs/deploy.md) fallaría en cada push a main. El lanzamiento manual siempre se ejecuta.
     #
-    # Origen del encadenado: este job usa los secretos de despliegue, y un `workflow_run` se dispara
-    # con cualquier ejecución de Release cuya rama se llame `main`, también la de un fork. Hoy Release
-    # solo corre con push, release y workflow_dispatch, pero la condición no debe depender de eso: se
-    # exige que la ejecución venga de un push hecho en este mismo repositorio. Un Release lanzado a
-    # mano ya no encadena despliegue; para eso está el workflow_dispatch de aquí.
+    # Origen del encadenado: `deploy` usa los secretos de despliegue y solo corre si este job le deja
+    # una imagen, y un `workflow_run` se dispara con cualquier ejecución de Release cuya rama se llame
+    # `main`, también la de un fork. Hoy Release solo corre con push, release y workflow_dispatch, pero
+    # la condición no debe depender de eso: se exige que la ejecución venga de un push hecho en este
+    # mismo repositorio. Un Release lanzado a mano ya no encadena despliegue; para eso está el
+    # workflow_dispatch de aquí.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
@@ -48,20 +45,33 @@ jobs:
        github.event.workflow_run.head_repository.full_name == github.repository &&
        vars.DOMAIN != '')
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment || 'staging' }}
+    permissions:
+      actions: read
+    outputs:
+      image: ${{ steps.image.outputs.image }}
     steps:
-      - name: Obtener código
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
       - name: Resolver y validar imagen
         id: image
         env:
+          GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           IMAGE_INPUT: ${{ inputs.image }}
           REPOSITORY: ${{ github.repository }}
         run: |
           if [ "$EVENT_NAME" = "workflow_run" ]; then
+            # Release termina en verde aunque no publique imagen: en un push normal a main solo
+            # actualiza la release PR, y desplegar entonces `sha-…` fallaba en el pull porque esa
+            # etiqueta no existe. Solo hay algo que desplegar si su job «Publicar imagen» acabó
+            # bien en esa misma ejecución; si no, este job no deja imagen y `deploy` se omite.
+            published="$(gh api "repos/${REPOSITORY}/actions/runs/${RUN_ID}/jobs" \
+              --jq '.jobs[] | select(.name == "Publicar imagen") | .conclusion')"
+            if [ "$published" != "success" ]; then
+              echo "Release no publicó imagen en esta ejecución (${published:-sin job}): nada que desplegar." \
+                >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
             image="ghcr.io/${REPOSITORY}:sha-${HEAD_SHA:0:7}"
           else
             image="$IMAGE_INPUT"
@@ -73,6 +83,22 @@ jobs:
           fi
           echo "image=${image}" >> "$GITHUB_OUTPUT"
           echo "Imagen: ${image}" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Desplegar
+    needs: gate
+    # Sin funciones de estado (always, !cancelled…): si `gate` se omite o falla, este job no corre.
+    if: needs.gate.outputs.image != ''
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'staging' }}
+    # En el job y no en el workflow: una ejecución sin nada que desplegar no entra en la cola, y así
+    # no cancela un despliegue de verdad que estuviera esperando su turno.
+    concurrency:
+      group: deploy-${{ inputs.environment || 'staging' }}
+      cancel-in-progress: false
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Cargar clave SSH
         uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555 # v0.10.0
@@ -93,16 +119,17 @@ jobs:
           scp deploy/compose.prod.yaml deploy/Caddyfile "$SSH_USER@$SSH_HOST:/opt/repopulse/"
           scp deploy/scripts/deploy.sh "$SSH_USER@$SSH_HOST:/opt/repopulse/deploy.sh"
           scp deploy/scripts/rollback.sh "$SSH_USER@$SSH_HOST:/opt/repopulse/rollback.sh"
+          scp deploy/scripts/compose.sh "$SSH_USER@$SSH_HOST:/opt/repopulse/compose.sh"
           scp -r deploy/backup "$SSH_USER@$SSH_HOST:/opt/repopulse/"
-          ssh "$SSH_USER@$SSH_HOST" "chmod +x /opt/repopulse/deploy.sh /opt/repopulse/rollback.sh /opt/repopulse/backup/*.sh"
+          ssh "$SSH_USER@$SSH_HOST" "chmod +x /opt/repopulse/deploy.sh /opt/repopulse/rollback.sh /opt/repopulse/compose.sh /opt/repopulse/backup/*.sh"
 
       - name: Ejecutar despliegue remoto
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
-          IMAGE: ${{ steps.image.outputs.image }}
+          IMAGE: ${{ needs.gate.outputs.image }}
         run: |
-          # La expansión de $IMAGE en el cliente es intencionada: la referencia ya se validó arriba.
+          # La expansión de $IMAGE en el cliente es intencionada: la referencia ya se validó en `gate`.
           # shellcheck disable=SC2029
           ssh "$SSH_USER@$SSH_HOST" "cd /opt/repopulse && ./deploy.sh '$IMAGE'"
 

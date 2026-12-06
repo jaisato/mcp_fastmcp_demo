@@ -29,6 +29,11 @@ require_runtime_files() {
     log ".env debe tener permisos 600; permisos actuales: $mode"
     return 1
   fi
+  # Con IMAGE en .env, un `docker compose` lanzado a mano cambiaría la aplicación a esa imagen sin avisar.
+  if grep -q '^[[:space:]]*IMAGE=' .env; then
+    log ".env no debe definir IMAGE: la imagen desplegada está en $STATE_FILE y la usa ./compose.sh"
+    return 1
+  fi
 }
 
 ready_check() {
