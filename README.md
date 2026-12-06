@@ -182,3 +182,7 @@ Se mantienen `/github/repo-summary`, `/github/search`, `/documents/convert` y `/
   conversiones simultáneas (una por CPU) siguen ocupadas durante ese plazo, `503`.
 
 Los servidores MCP originales siguen pudiéndose lanzar por stdio (`python app/mcp_servers/github_server.py`), y `app/client/mcp_stdio_client.py` sigue siendo un cliente stdio de ejemplo.
+
+## Licencia
+
+[MIT](LICENSE).
