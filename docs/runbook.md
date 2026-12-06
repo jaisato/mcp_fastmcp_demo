@@ -88,9 +88,10 @@ Acciones:
    docker compose -f compose.prod.yaml run --rm api python -m app.cli deliver <run_id>
    ```
 
-## Programación sin próxima ejecución
+## Programación sin próxima ejecución o canal de entrega inservible
 
 - Una programación activa con `next_run_at` vacío tiene un cron o una zona horaria guardados que ya no se pueden planificar (p. ej. `0 0 31 2 *`, o una zona que tzdata retiró). El scheduler lanza la ejecución que tocaba, la deja sin próxima fecha y lo registra como `schedule_unschedulable` con el id, la expresión y la zona; el resto de programaciones sigue a su hora. Se arregla editando el cron o la zona (`PATCH /api/v1/schedules/{id}`), que vuelve a calcular la próxima ejecución.
+- Una entrega `failed` con 0 intentos es un canal que no se pudo descifrar (cambió `FERNET_KEY`/`SECRET_KEY`) o que ya no pasa la validación (`delivery_channel_unusable` en el log del worker). Los demás canales de la programación se entregan igual. Vuelve a guardar los canales de la programación.
 
 ## Límite de GitHub API
 

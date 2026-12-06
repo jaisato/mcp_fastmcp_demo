@@ -355,6 +355,31 @@ async def test_entregas_con_reintentos(ctx, fake_github):
     assert await deliveries.deliver_run(ctx, run.id, channels=[]) == []
 
 
+async def test_un_canal_inservible_no_impide_entregar_por_los_demas(ctx, fake_github):
+    """Un canal que no se descifra o que ya no valida lanzaba antes de entregar nada y sin dejar registro."""
+    fake_github.router.post("https://hooks.example.test/ok").respond(200)
+    run = await _create(ctx, kind="repo_health", params={"repository": FULL}, formats=["pdf"])
+    await report_service.execute_run(ctx, run.id)
+    leaked = "https://hooks.example.test/secreto-que-no-debe-salir"
+    channels = [
+        {"type": "webhook", "url": "enc:v1:no-se-puede-descifrar"},  # cambió FERNET_KEY/SECRET_KEY
+        {"type": "webhook", "url": ctx.secret_box.encrypt(leaked.replace("https", "ftp"))},  # ya no valida
+        {"type": "teams", "url": "https://example.test"},  # tipo que ya no existe
+        {"type": "webhook", "url": ctx.secret_box.encrypt("https://hooks.example.test/ok")},
+    ]
+    results = await deliveries.deliver_run(ctx, run.id, channels=channels, base_delay=0)
+    statuses = [(d.channel, d.status, d.attempts) for d in results]
+    assert statuses == [("webhook", "failed", 0), ("webhook", "failed", 0), ("teams", "failed", 0),
+                        ("webhook", "sent", 1)]  # fmt: skip
+    assert "descifrar" in results[0].last_error
+    assert "url" in results[1].last_error and "secreto" not in results[1].last_error
+    assert "secreto" not in results[1].target
+    assert results[2].last_error
+    async with ctx.sessionmaker() as session:
+        stored = await report_service.get_run(session, run.id)
+        assert [d.status for d in stored.deliveries] == ["failed", "failed", "failed", "sent"]
+
+
 async def test_entregas_de_run_no_terminado(ctx):
     run = await _create(ctx, kind="repo_health", params={"repository": FULL}, formats=["pdf"])
     assert await deliveries.deliver_run(ctx, run.id) == []
