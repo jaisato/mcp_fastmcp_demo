@@ -29,6 +29,27 @@ log = get_logger(__name__)
 LOCK_ID = 0x5245504F  # "REPO"
 
 
+def _following_run(schedule: Schedule, now: datetime) -> datetime | None:
+    """Próxima ejecución de una programación vencida; ``None`` si su cron guardado ya no se puede planificar.
+
+    Pasa con expresiones guardadas antes de validarlas al dar de alta (``0 0 31 2 *``), o que una versión
+    nueva de croniter o de tzdata deja de aceptar. Lanzar aquí sacaba la excepción del bucle antes del
+    commit: ninguna programación vencida recibía su ejecución, ni en este tick ni en los siguientes. Sin
+    ``next_run_at`` deja de reclamarse hasta que alguien corrija el cron (``update_schedule`` lo vuelve a
+    calcular); ``enabled`` no se toca porque es del usuario.
+    """
+    try:
+        return next_runs(schedule.cron, schedule.timezone, now)[0]
+    except Exception:
+        log.exception(
+            "schedule_unschedulable",
+            schedule_id=str(schedule.id),
+            cron=schedule.cron,
+            timezone=schedule.timezone,
+        )
+        return None
+
+
 async def tick(ctx: AppContext, now: datetime | None = None) -> list[uuid.UUID]:
     now = now or datetime.now(UTC)
     created: list[uuid.UUID] = []
@@ -37,6 +58,7 @@ async def tick(ctx: AppContext, now: datetime | None = None) -> list[uuid.UUID]:
         if ctx.engine.dialect.name == "postgresql":
             query = query.with_for_update(skip_locked=True)
         for schedule in (await session.execute(query)).scalars():
+            following = _following_run(schedule, now)
             run = ReportRun(
                 kind=schedule.kind,
                 params=schedule.params,
@@ -50,7 +72,7 @@ async def tick(ctx: AppContext, now: datetime | None = None) -> list[uuid.UUID]:
             await session.flush()
             schedule.last_run_at = now
             schedule.last_run_id = run.id
-            schedule.next_run_at = next_runs(schedule.cron, schedule.timezone, now)[0]
+            schedule.next_run_at = following
             created.append(run.id)
         await session.commit()
     for run_id in created:

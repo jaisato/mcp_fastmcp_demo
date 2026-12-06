@@ -278,6 +278,45 @@ async def test_programaciones_y_scheduler(ctx, fake_github):
             await schedules.get_schedule(session, schedule.id)
 
 
+async def test_un_cron_guardado_que_ya_no_se_puede_planificar_no_bloquea_el_scheduler(ctx, fake_github):
+    """Lanzaba fuera del bucle antes del commit: ninguna programación vencida recibía su ejecución, nunca."""
+    enqueued: list[uuid.UUID] = []
+
+    async def capture(run_id: uuid.UUID) -> None:
+        enqueued.append(run_id)
+
+    ctx.enqueue = capture
+    due = datetime.now(UTC) - timedelta(minutes=1)
+    async with ctx.sessionmaker() as session:
+        # Guardada sin pasar por validate_cron (p. ej. antes de que el alta la rechazara con 422).
+        broken = Schedule(
+            name="31 de febrero", kind="repo_health", params={"repository": FULL}, cron="0 0 31 2 *",
+            timezone="UTC", formats=["markdown"], channels=[], next_run_at=due,
+        )  # fmt: skip
+        healthy = Schedule(
+            name="Cada hora", kind="repo_health", params={"repository": FULL}, cron="0 * * * *",
+            timezone="UTC", formats=["markdown"], channels=[], next_run_at=due,
+        )  # fmt: skip
+        session.add_all([broken, healthy])
+        await session.commit()
+
+    created = await scheduler.tick(ctx)
+    assert len(created) == 2 and created == enqueued
+    assert await scheduler.tick(ctx) == []  # la rota ya no se reclama en cada tick
+    async with ctx.sessionmaker() as session:
+        broken_now = await session.get(Schedule, broken.id)
+        healthy_now = await session.get(Schedule, healthy.id)
+        assert broken_now.next_run_at is None and broken_now.enabled
+        assert broken_now.last_run_id in created
+        assert healthy_now.next_run_at is not None and healthy_now.last_run_id in created
+        assert schedules.schedule_to_dict(broken_now)["next_run_at"] is None
+        # Corregir el cron vuelve a planificarla.
+        fixed = await schedules.update_schedule(
+            session, ctx.secret_box, broken.id, actor="t", cron="0 0 28 2 *"
+        )
+        assert fixed.next_run_at is not None
+
+
 async def test_run_forever_se_detiene(ctx):
     ctx.settings.scheduler_interval_seconds = 0.01
     stop = asyncio.Event()
