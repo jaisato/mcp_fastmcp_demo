@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/jaisato/mcp_fastmcp_demo/compare/repopulse-v0.2.1...repopulse-v0.2.2) (2026-12-16)
+
+
+### 🐛 Correcciones
+
+* **security:** resolve CodeQL hashing and path-injection alerts ([#58](https://github.com/jaisato/mcp_fastmcp_demo/issues/58)) ([143abb1](https://github.com/jaisato/mcp_fastmcp_demo/commit/143abb1663cd16fa35dd40b1debb1e2bb2a60b06))
+
 ## [0.2.1](https://github.com/jaisato/mcp_fastmcp_demo/compare/repopulse-v0.2.0...repopulse-v0.2.1) (2026-12-06)
 
 
