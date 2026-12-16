@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -112,16 +113,23 @@ async def convert(req: ConvertReq, _: Principal | None = Depends(legacy_guard("w
     return payload
 
 
+_SAFE_FILENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$")
+
+
 @router.get("/download/{filename}", deprecated=True)
 def download(
     filename: str,
     request: Request,
     _: Principal | None = Depends(legacy_guard("read")),
 ) -> FileResponse:
+    if not _SAFE_FILENAME_RE.fullmatch(filename) or ".." in filename:
+        raise HTTPException(status_code=404, detail="File not found")
     output_dir = os.path.realpath(request.app.state.ctx.settings.legacy_output_dir)
-    # La contención se comprueba sobre la ruta ya resuelta: no depende de que el
+    # La contención se comprueba sobre la ruta normalizada y resuelta: no depende de que el
     # convertidor de rutas de Starlette impida '/' o '%2F' en {filename}.
-    path = os.path.realpath(os.path.join(output_dir, filename))
-    if os.path.commonpath([path, output_dir]) != output_dir or not os.path.isfile(path):
+    path = os.path.normpath(os.path.realpath(os.path.join(output_dir, filename)))
+    if not path.startswith(output_dir + os.sep):
+        raise HTTPException(status_code=404, detail="File not found")
+    if not os.path.isfile(path):
         raise HTTPException(status_code=404, detail="File not found")
     return FileResponse(path, filename=os.path.basename(path), headers={"X-Content-Type-Options": "nosniff"})
