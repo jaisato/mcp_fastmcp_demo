@@ -49,8 +49,15 @@ class GeneratedKey:
 
 
 def hash_api_key(token: str) -> str:
-    # Las API keys tienen 256 bits de entropía: SHA-256 basta (no hace falta un KDF lento).
-    return hashlib.sha256(token.encode()).hexdigest()
+    # KDF determinista con salida fija de 32 bytes (64 hex, cabe en String(64)).
+    return hashlib.scrypt(
+        token.encode(),
+        salt=b"repopulse-api-key-v1",
+        n=16384,
+        r=8,
+        p=1,
+        dklen=32,
+    ).hex()
 
 
 def generate_api_key() -> GeneratedKey:
