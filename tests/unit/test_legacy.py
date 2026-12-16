@@ -84,8 +84,17 @@ async def test_legacy_convertir_y_descargar(client, tokens, ctx):
     download = await client.get(payload["download_path"], headers=auth(tokens.viewer))
     assert download.status_code == 200
     assert "<script>" not in download.text
-    for bad in ("/download/..%2F..%2Fetc%2Fpasswd", "/download/no-existe.pdf"):
+    for bad in ("/download/..%2F..%2Fetc%2Fpasswd", "/download/..bad", "/download/no-existe.pdf"):
         assert (await client.get(bad, headers=auth(tokens.viewer))).status_code == 404
+    outside = Path(ctx.settings.legacy_output_dir).parent / "outside-secret.txt"
+    outside.write_text("secret")
+    escape_link = Path(ctx.settings.legacy_output_dir) / "escape.txt"
+    escape_link.symlink_to(outside)
+    try:
+        assert (await client.get("/download/escape.txt", headers=auth(tokens.viewer))).status_code == 404
+    finally:
+        escape_link.unlink(missing_ok=True)
+        outside.unlink(missing_ok=True)
     invalid = await client.post(
         "/documents/convert", json={"text": "x", "output_format": "odt"}, headers=auth(tokens.editor)
     )
