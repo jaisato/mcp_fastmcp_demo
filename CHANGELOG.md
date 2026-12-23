@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.3](https://github.com/jaisato/mcp_fastmcp_demo/compare/repopulse-v0.2.2...repopulse-v0.2.3) (2026-12-23)
+
+
+### 🐛 Correcciones
+
+* **security:** unblock pip-audit until Pillow 13.1.0 is published ([#61](https://github.com/jaisato/mcp_fastmcp_demo/issues/61)) ([826288a](https://github.com/jaisato/mcp_fastmcp_demo/commit/826288ab38f5145cdee834f8b0c6e7fd8529def7))
+
 ## [0.2.2](https://github.com/jaisato/mcp_fastmcp_demo/compare/repopulse-v0.2.1...repopulse-v0.2.2) (2026-12-16)
 
 
