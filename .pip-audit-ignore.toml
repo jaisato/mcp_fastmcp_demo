@@ -1,0 +1,20 @@
+# Avisos de pip-audit sin versión parcheada publicada. El gate (tools/pip_audit_gate.py) solo
+# tolera cada entrada mientras pip-audit no liste ninguna Fix Version: en cuanto exista parche,
+# el CI falla hasta actualizar el lockfile y quitar la entrada. Cualquier otro hallazgo sigue
+# haciendo fallar pip-audit --strict.
+#
+# No es un ignore ciego: el test tests/unit/test_pip_audit_gate.py comprueba que el paquete
+# sigue siendo una dependencia transitiva inevitable y que ni la aplicación ni WeasyPrint
+# llaman a la API vulnerable.
+
+[[vulnerability]]
+id = "CVE-2026-137940"
+aliases = ["GHSA-rr9w-vmjp-9cg9"]
+package = "pillow"
+statement = """
+Pillow <= 13.0.0: ImageMath (DIV_I / MOD_I) puede disparar SIGFPE al dividir INT32_MIN entre -1.
+Hace falta una imagen modo I (TIFF) y una llamada a ImageMath. RepoPulse no importa Pillow ni
+ImageMath; WeasyPrint 70 usa Pillow para rasterizar imágenes, perfiles ICC y texto, no ImageMath.
+El HTML de los informes se sanea con nh3 (sin <img>) y WeasyPrint solo carga URLs data:.
+Pillow 13.0.0 es la última versión en PyPI; el parche está previsto en 13.1.0 (2027-01-02).
+"""

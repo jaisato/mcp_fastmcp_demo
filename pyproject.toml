@@ -59,7 +59,7 @@ dev = [
     "moto[s3]>=5.2.4",
     "aiosqlite>=0.20",
     "aiosmtpd>=1.4",
-    "pypdf>=6.20.1",
+    "pypdf>=7.2.0",
     "python-docx>=1.1",
     "ruff>=0.17.0",
     "mypy>=2.4.0",
@@ -101,7 +101,7 @@ ignore = [
 "tools/**" = ["S"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["app"]
+known-first-party = ["app", "tools"]
 
 [tool.mypy]
 python_version = "3.12"

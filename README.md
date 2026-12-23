@@ -139,11 +139,11 @@ Detalle en [docs/testing.md](docs/testing.md). Antes de abrir un PR ejecuta `mak
 
 | Workflow | Qué hace |
 |----------|----------|
-| `ci.yml` | ruff, hadolint, actionlint, mypy, tests unitarios con cobertura (+ diff-cover ≥ 90 % en PRs), integración, e2e, build de imagen con Trivy, gitleaks y pip-audit |
+| `ci.yml` | ruff, hadolint, actionlint, mypy, tests unitarios con cobertura (+ diff-cover ≥ 90 % en PRs), integración, e2e, build de imagen con Trivy, gitleaks y pip-audit (los avisos sin parche publicado se documentan en `.pip-audit-ignore.toml`) |
 | `codeql.yml` | Análisis estático de seguridad (solo se ejecuta si el repositorio es público: code scanning no existe en privados de cuentas personales) |
 | `release.yml` | Imagen en GHCR (`sha-*`, `main`, semver) con SBOM y provenance, release-please y el PDF de release notes generado por el propio RepoPulse (*dogfooding*) |
 | `deploy.yml` | Despliegue por SSH a `staging` (automático) y `production` (con aprobación): migraciones, `--wait`, health check y rollback automático |
-| `nightly.yml` | Tests live contra GitHub, pip-audit y Trivy de la imagen publicada |
+| `nightly.yml` | Tests live contra GitHub, pip-audit (mismo gate que el CI) y Trivy de la imagen publicada |
 
 Producción: VPS Ubuntu 24.04 con Docker Compose y Caddy (TLS automático). Todo está en [deploy/](deploy/) y se explica en [docs/deploy.md](docs/deploy.md). La operación diaria está en [docs/runbook.md](docs/runbook.md).
 
