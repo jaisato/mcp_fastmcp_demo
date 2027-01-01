@@ -3,8 +3,8 @@
 No lo importa nadie: se ejecuta como ``python -m app.common.convert_worker ORIGEN DESTINO``, recibe el texto
 por la entrada estándar y escribe el documento generado en la salida estándar. Quien lo lanza lo mata si agota
 su plazo: python-markdown es cuadrático con algunas entradas (``[`` sin cerrar en la 3.11.3, muchos enlaces en
-un mismo párrafo en la 3.11.4) y unos KB pueden pedir horas de CPU, que en el proceso del servidor ocupaban un
-hilo sin forma de interrumpirlo.
+un mismo párrafo en la 3.11.4, corchetes anidados en la 3.11.5) y unos KB pueden pedir horas de CPU, que en
+el proceso del servidor ocupaban un hilo sin forma de interrumpirlo.
 
 Códigos de salida: 0 y el documento en stdout; ``RENDER_FAILED`` y el motivo en stderr si el render falló de
 una forma que se puede contar al cliente (``RenderError``); cualquier otro si falló por otra cosa.
