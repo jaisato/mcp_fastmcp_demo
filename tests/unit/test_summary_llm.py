@@ -186,7 +186,8 @@ async def test_anthropic_provider_sin_red():
     import httpx2
 
     def handler(request):
-        assert request.headers["x-api-key"] == "k"
+        assert request.headers["authorization"] == "Bearer k"
+        assert request.headers["anthropic-version"] == "2026-10-21"
         return httpx2.Response(
             200,
             json={

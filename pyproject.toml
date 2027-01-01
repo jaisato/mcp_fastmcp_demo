@@ -38,9 +38,7 @@ dependencies = [
     "python-multipart>=0.0.37",
     "typer>=0.30.3",
     "openai>=3.76.1",
-    # anthropic 2.x pasa a la API 2026-10-21 y manda la clave como Authorization: Bearer
-    # (no x-api-key); es una migración aparte, no algo que traiga un `uv lock --upgrade`.
-    "anthropic>=1.13.0,<2",
+    "anthropic>=2.25.0,<3",
     "aiosmtplib>=5.1.5",
     "prometheus-fastapi-instrumentator>=8.1.1",
     "sentry-sdk>=2.72.0",
