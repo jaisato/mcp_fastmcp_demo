@@ -74,7 +74,15 @@ def _init_sentry(settings: Settings) -> None:
         environment=settings.app_env,
         release=settings.app_version,
         traces_sample_rate=0.05,
-        send_default_pii=False,
+        data_collection={
+            "user_info": False,
+            "cookies": {"mode": "off"},
+            "http_headers": {"request": {"mode": "off"}},
+            "http_bodies": [],
+            "url_query_params": {"mode": "off"},
+            "gen_ai": {"inputs": False, "outputs": False},
+            "mcp": {"inputs": False, "outputs": False},
+        },
     )
 
 
