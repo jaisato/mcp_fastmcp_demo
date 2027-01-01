@@ -17,9 +17,11 @@ from app.common import document_converter
 from app.rendering.render import RenderError, render_document
 from tests.support import auth
 
-# python-markdown es cuadrático con unos KB de "[" sin cerrar (3.11.3) o de enlaces en un mismo párrafo
-# (3.11.4): esto son decenas de segundos con cualquiera de las dos, y con el MB que admite la entrada, horas.
-PATHOLOGICAL = "[" * 20_000 + "\n\n" + "[a](http://e.com/x), " * 4_000
+# python-markdown es cuadrático con unos KB de "[" sin cerrar (3.11.3), de enlaces en un mismo párrafo
+# (3.11.4) o de corchetes anidados "[" * n + "]" * n (3.11.5): cualquiera de ellas tarda decenas de
+# segundos, y con el MB que admite la entrada, horas. Se combinan para que el plazo siga cortando
+# aunque una versión posterior acelere uno de los casos.
+PATHOLOGICAL = "[" * 20_000 + "\n\n" + "[a](http://e.com/x), " * 4_000 + "\n\n" + "[" * 10_000 + "]" * 10_000
 
 
 def test_pathological_markdown_is_cut_off_by_the_timeout(tmp_path):

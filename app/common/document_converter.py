@@ -122,9 +122,10 @@ def convert_document(
 def _convert_in_subprocess(raw: str, source_format: str, output_format: str, timeout: float) -> bytes:
     """``render_document`` de la entrada en convert_worker.py, un proceso que muere al agotar ``timeout``.
 
-    En el propio proceso no había forma de pararlo: python-markdown con unos KB de ``[`` sin cerrar (3.11.3)
-    o de enlaces en un mismo párrafo (3.11.4) tardaba horas, y la tool MCP o POST /documents/convert dejaban
-    un hilo del servidor ocupado todo ese tiempo, al alcance de cualquier API key con ``write``.
+    En el propio proceso no había forma de pararlo: python-markdown con unos KB de ``[`` sin cerrar (3.11.3),
+    de enlaces en un mismo párrafo (3.11.4) o de corchetes anidados (3.11.5) tardaba horas, y la tool MCP o
+    POST /documents/convert dejaban un hilo del servidor ocupado todo ese tiempo, al alcance de cualquier
+    API key con ``write``.
     """
     if not _SLOTS.acquire(timeout=timeout):
         raise ConverterBusy("Todos los conversores están ocupados; reintenta más tarde")
