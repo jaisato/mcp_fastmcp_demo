@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = { text = "MIT" }
 dependencies = [
-    "fastapi>=0.170.1",
+    "fastapi>=0.170.5",
     "uvicorn[standard]>=0.58.0",
     # FastMCP 4 depende de mcp 2.x; ambos se actualizan juntos (ver .github/dependabot.yml).
     "fastmcp>=4.2.12,<5",
@@ -30,12 +30,12 @@ dependencies = [
     "nh3>=0.2.17",
     "weasyprint>=62",
     "pypandoc>=1.13",
-    "boto3>=1.45.9",
+    "boto3>=1.45.10",
     "argon2-cffi>=23.1",
     "cryptography>=50.0.2",
     "itsdangerous>=2.2",
     "python-multipart>=0.0.37",
-    "typer>=0.30.3",
+    "typer>=0.32.0",
     "openai>=3.76.1",
     "anthropic>=2.25.0,<3",
     "aiosmtplib>=5.1.5",
