@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.4](https://github.com/jaisato/mcp_fastmcp_demo/compare/repopulse-v0.2.3...repopulse-v0.2.4) (2027-01-02)
+
+
+### 🐛 Correcciones
+
+* **deps:** upgrade FastMCP 4 and mcp 2 so Dependabot can resolve ([#77](https://github.com/jaisato/mcp_fastmcp_demo/issues/77)) ([83f56f8](https://github.com/jaisato/mcp_fastmcp_demo/commit/83f56f8863e975fc963bbae959d31b1341e449c8))
+
 ## [0.2.3](https://github.com/jaisato/mcp_fastmcp_demo/compare/repopulse-v0.2.2...repopulse-v0.2.3) (2026-12-23)
 
 
