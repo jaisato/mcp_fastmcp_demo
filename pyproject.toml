@@ -8,10 +8,9 @@ license = { text = "MIT" }
 dependencies = [
     "fastapi>=0.170.1",
     "uvicorn[standard]>=0.58.0",
-    "fastmcp>=3.0,<4",
-    # mcp 2.x cambia la API del cliente (CallToolResult.is_error en vez de isError), que
-    # app/client/mcp_stdio_client.py usa directamente; fastmcp 4 depende de mcp 2.
-    "mcp>=1.2,<2",
+    # FastMCP 4 depende de mcp 2.x; ambos se actualizan juntos (ver .github/dependabot.yml).
+    "fastmcp>=4.2.12,<5",
+    "mcp>=2.3.0,<3",
     "httpx>=0.27",
     "pydantic>=2.14.1",
     "pydantic-settings>=2.16.0",

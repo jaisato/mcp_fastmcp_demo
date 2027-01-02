@@ -11,11 +11,10 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastmcp import FastMCP
+from fastmcp.exceptions import McpError
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
-from mcp import McpError
-from mcp.types import ErrorData
 
 from app.auth.security import ROLE_SCOPES
 from app.config import get_settings
@@ -78,9 +77,7 @@ class ApiKeyRateLimit(Middleware):
             return
         result = await get_context().rate_limiter.hit(f"key:{key_id}")
         if not result.allowed:
-            raise McpError(
-                ErrorData(code=-32000, message=f"Demasiadas peticiones; reintenta en {result.retry_after} s")
-            )
+            raise McpError(code=-32000, message=f"Demasiadas peticiones; reintenta en {result.retry_after} s")
 
     async def on_call_tool(self, context: MiddlewareContext[Any], call_next: CallNext[Any, Any]) -> Any:
         await self._hit()
