@@ -6,6 +6,12 @@ updates:
     schedule:
       interval: monthly
     groups:
+      # FastMCP 4 exige mcp 2.x; un bump aislado de cualquiera de los dos no resuelve.
+      # Va primero para que un major de uno no se separe del otro por el grupo minor/patch.
+      fastmcp-mcp:
+        patterns:
+          - fastmcp
+          - mcp
       minor-and-patch:
         update-types:
           - minor

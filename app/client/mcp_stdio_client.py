@@ -30,7 +30,7 @@ async def call_tool(server_name: str, tool_name: str, args: dict[str, Any]) -> A
                 contents.append(c.text)
             else:
                 contents.append(str(c))
-        return {"is_error": result.isError, "content": contents}
+        return {"is_error": result.is_error, "content": contents}
 
 
 def call_tool_sync(server_name: str, tool_name: str, args: dict[str, Any]) -> Any:

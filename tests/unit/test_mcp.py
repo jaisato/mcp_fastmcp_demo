@@ -35,7 +35,7 @@ async def test_contrato_de_tools_prompts_y_resources(ctx, snapshot):
     async with Client(build_server()) as client:
         tools = sorted(t.name for t in await client.list_tools())
         prompts = sorted(p.name for p in await client.list_prompts())
-        templates = [t.uriTemplate for t in await client.list_resource_templates()]
+        templates = [t.uri_template for t in await client.list_resource_templates()]
     assert tools == snapshot(name="tools")
     assert prompts == ["reports_release_announcement_prompt", "reports_weekly_status_prompt"]
     assert any("repopulse://reports/" in t for t in templates)
